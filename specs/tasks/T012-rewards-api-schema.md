@@ -1,5 +1,5 @@
 # T012 rewards-api Prisma schema and first migration
-Status: Ready. Needs merged to main Nov 28, 2026.
+Status: In review (PR opened by Atlas, Nov 29, 2026).
 Phase: 1
 Tier: T2          Agent: Atlas
 Stories: G2 to G4             Needs: T005
@@ -24,4 +24,8 @@ Done when:
 - [ ] daily_steps unique on (user, day).
 - [ ] Every constraint in spec 04 section 5 for the rewards database exists.
 Questions: (agent writes here, sets Status to Blocked and stops if the spec is silent)
-Handoff: (agent fills in: what changed, how to run checks, what is left)
+Handoff:
+- What changed: `services/rewards-api/prisma/schema.prisma` (rewards_users, daily_steps, period_summary, outbox, enums StepSource and RewardStatus) and migration `20261129000000_init` (generated SQL plus hand-written constraints). No other files, no new dependencies.
+- Constraints in the SQL: daily_steps unique (user_id, day), steps 0 to 100,000, points in 0/10/20/30, trigger rejecting any update on a locked row; period_summary unique (user_id, period), period matches YYYY-MM, total_points >= 0, level matches points (0-199 Bronze, 200-399 Silver, 400-599 Gold, 600+ Platinum); outbox one row per summary, attempts >= 0, partial index on next_attempt_at where delivered_at is null.
+- How I checked: `DATABASE_URL=postgresql://x@localhost/x npx prisma validate` passes. Docker was off, so I could NOT run `prisma migrate dev`. I ran the whole migration.sql on PGlite (throwaway, not committed): 15 insert/update cases behaved as expected (199/200 and 599/600 edges, duplicate day and period, locked update, bad period, negative attempts).
+- Left: reviewer runs `docker compose up -d`, then `cd services/rewards-api && npx prisma migrate dev` on an empty `autonomy_rewards` to tick the first Done when box. Scribe please log in docs/agent-log.md and docs/ai-use-log.md (outside Owns). Spec 04 section 5 lists no rewards-database rule beyond these; the locked-row trigger and level check are from section 4 and the "level matches points" rule.

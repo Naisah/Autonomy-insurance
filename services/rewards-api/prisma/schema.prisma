@@ -1,0 +1,85 @@
+// Rewards database (autonomy_rewards). Written from specs/04-data-model.md sections 1, 4, 5.
+// Prisma cannot express CHECK constraints, partial indexes or triggers;
+// those are in prisma/migrations/20261129000000_init/migration.sql (hand-added after the generated SQL).
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum StepSource {
+  Sensor
+  Sample
+}
+
+enum RewardStatus {
+  Bronze
+  Silver
+  Gold
+  Platinum
+}
+
+// Same id as the auth user. No foreign key to auth (separate database).
+model RewardsUser {
+  userId      String   @id @map("user_id") @db.Uuid
+  displayName String   @map("display_name")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  dailySteps    DailyStep[]
+  periodSummary PeriodSummary[]
+
+  @@map("rewards_users")
+}
+
+model DailyStep {
+  id        String     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId    String     @map("user_id") @db.Uuid
+  day       DateTime   @db.Date // Asia/Manila calendar date (Q6)
+  steps     Int
+  points    Int        @default(0) @db.SmallInt
+  source    StepSource
+  locked    Boolean    @default(false)
+  updatedAt DateTime   @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user RewardsUser @relation(fields: [userId], references: [userId], onDelete: Restrict)
+
+  @@unique([userId, day])
+  @@index([userId])
+  @@map("daily_steps")
+}
+
+model PeriodSummary {
+  id           String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId       String       @map("user_id") @db.Uuid
+  period       String // YYYY-MM
+  totalPoints  Int          @default(0) @map("total_points") @db.SmallInt
+  rewardStatus RewardStatus @default(Bronze) @map("reward_status")
+  closed       Boolean      @default(false)
+  computedAt   DateTime     @default(now()) @map("computed_at") @db.Timestamptz(6)
+
+  user   RewardsUser @relation(fields: [userId], references: [userId], onDelete: Restrict)
+  outbox Outbox?
+
+  @@unique([userId, period])
+  @@index([userId])
+  @@map("period_summary")
+}
+
+model Outbox {
+  id              String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  periodSummaryId String    @unique @map("period_summary_id") @db.Uuid
+  payload         Json
+  attempts        Int       @default(0) @db.SmallInt
+  nextAttemptAt   DateTime  @default(now()) @map("next_attempt_at") @db.Timestamptz(6)
+  deliveredAt     DateTime? @map("delivered_at") @db.Timestamptz(6)
+  lastError       String?   @map("last_error")
+
+  periodSummary PeriodSummary @relation(fields: [periodSummaryId], references: [id], onDelete: Restrict)
+
+  // partial index (next_attempt_at) WHERE delivered_at IS NULL is added in the migration SQL
+  @@map("outbox")
+}
