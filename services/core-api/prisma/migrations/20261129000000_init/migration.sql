@@ -577,15 +577,7 @@ CREATE TRIGGER "claim_events_immutable_trg"
 ALTER TABLE "reward_results" ADD CONSTRAINT "reward_results_period_check"
   CHECK ("period" ~ '^[0-9]{4}-(0[1-9]|1[0-2])$');
 ALTER TABLE "reward_results" ADD CONSTRAINT "reward_results_points_check" CHECK ("points" >= 0);
-ALTER TABLE "reward_results" ADD CONSTRAINT "reward_results_status_matches_points_check"
-  CHECK (
-    "reward_status" = CASE
-      WHEN "points" >= 600 THEN 'Platinum'::"RewardStatus"
-      WHEN "points" >= 400 THEN 'Gold'::"RewardStatus"
-      WHEN "points" >= 200 THEN 'Silver'::"RewardStatus"
-      ELSE 'Bronze'::"RewardStatus"
-    END
-  );
+-- reward_status vs points is NOT a CHECK: the tier thresholds are Admin-editable (reward.rules, spec 04 section 7), so core-api validates against the live settings on write (spec 03).
 
 -- reward_status_history: append only.
 ALTER TABLE "reward_status_history" ADD CONSTRAINT "reward_status_history_period_check"
