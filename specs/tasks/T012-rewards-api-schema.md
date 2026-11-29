@@ -12,7 +12,7 @@ Do not touch: anything else, especially:
 - `services/rewards-api/prisma/seed.ts` (T013)
 - `services/rewards-api/src/**`
 - other services
-- openapi.yaml, specs/**
+- openapi.yaml, specs/** (exception: this task file's own Status, Done when, Questions and Handoff fields, per AGENTS.md rule 8)
 Steps:
 1. Write the tables from spec 04 section 4: rewards_users, daily_steps, period_summary, outbox.
 2. Add the constraints from spec 04 section 5 (checks, unique and partial indexes).
