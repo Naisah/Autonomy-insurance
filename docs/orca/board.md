@@ -1,17 +1,16 @@
 # Task board
 
-Kept by Atlas. Updated Nov 29, 2026 (morning board run 4). Specs 00 to 07 Approved Nov 26, 2026. A Ready task starts once its Needs are merged.
+Kept by Atlas. Updated Nov 29, 2026 (morning board run 5). Specs 00 to 07 Approved Nov 26, 2026. A Ready task starts once its Needs are merged.
 
-Today in one line: T010 (#25) is merged. T020 is in review (#29, Forge). T011 and T012 are startable; Atlas takes T011 this run. T007 (#18) is still a draft and needs a human merge.
+Today in one line: T011 is in review (#31, Atlas, high-risk). T020 is in review (#29, Forge). Scout/Probe blocker became BUG-001 (Atlas). T012 is next for Atlas. T007 (#18) is still a draft and needs a human merge.
 
 ## In progress
-| Task | Agent | Branch |
-|---|---|---|
-| [T011](../../specs/tasks/T011-core-api-schema.md) core-api Prisma schema and first migration | Atlas | agent/T011-core-api-schema |
+(none)
 
 ## In review
 | Task | Agent | PR | State |
 |---|---|---|---|
+| [T011](../../specs/tasks/T011-core-api-schema.md) core-api Prisma schema and first migration | Atlas | #31 | High-risk (prisma schema, T1): needs Lens, Sentinel and a human merge. `needs-human`. Merge state clean. |
 | [T020](../../specs/tasks/T020-register-login.md) Register and login | Forge | #29 | High-risk (auth, T1): needs Lens, Sentinel and a human merge. Merge state clean. |
 | [T007](../../specs/tasks/T007-mobile-scaffold.md) Scaffold apps/mobile and dart_shared | Flutterby | #18 | `needs-human`. Merge state clean. "App launches on the emulator" not met yet (Android licenses not accepted). |
 
@@ -29,6 +28,9 @@ Today in one line: T010 (#25) is merged. T020 is in review (#29, Forge). T011 an
 (none this run)
 
 ## Answers given this run
+- Bug log (#26 merged): the Nov 28 blocker row (`contract:check` fails in `lint:fixtures` on Windows, `.bin/spectral` shim) is now Ready task [BUG-001](../../specs/tasks/BUG-001-lint-fixtures-windows.md) for Atlas (T001 lane). The flutter rows are scaffold/PATH gaps, already listed under Waiting for a human. No BUG-* drafts from Scout exist.
+- T011 task file on main still says Ready; its PR #31 is open, so it is listed In review.
+- Earlier answers below kept.
 - T010 is merged (#25). T020 had its Needs (T010, T014) met and Forge opened #29. T021 and the rest of the auth chain wait on #29.
 - Open PRs #26 (bugs), #27 (QA) and #28 (logs) are not board work. No BUG-* drafts exist, so no new bug tasks. Bug log on main still has only the Nov 26 rows (#26 not merged).
 - Earlier answers below kept.
@@ -40,8 +42,9 @@ Today in one line: T010 (#25) is merged. T020 is in review (#29, Forge). T011 an
 | Task | Phase | Tier | Agent | Needs |
 |---|---|---|---|---|
 | [T012](../../specs/tasks/T012-rewards-api-schema.md) rewards-api Prisma schema and first migration | 1 | T2 | Atlas | T005 (merged) |
+| [BUG-001](../../specs/tasks/BUG-001-lint-fixtures-windows.md) lint:fixtures fails on Windows (blocker) | 1 | T2 | Atlas | T001 (merged) |
 
-Atlas takes T011 in this run. T012 follows.
+Atlas takes T012 next, then BUG-001.
 
 ## Ready, waiting on Needs
 | Task | Phase | Tier | Agent | Needs |
