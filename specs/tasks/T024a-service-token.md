@@ -1,5 +1,5 @@
 # T024a Service accounts and POST /service/token
-Status: Ready. Specs 00 to 07 Approved Nov 26, 2026 (PR #2). Start only when PR #2 and every task in Needs are merged to main.
+Status: In progress (Forge, branch agent/T024a-service-token).
 Phase: 2
 Tier: T1          Agent: Forge
 Stories: A2, G4             Needs: T021
