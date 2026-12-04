@@ -1,5 +1,5 @@
 # T011 core-api Prisma schema and first migration
-Status: In review (Atlas, branch agent/T011-core-api-schema).
+Status: Done. Merged to main (PR #31, Atlas) Dec 4, 2026. Marked Done by Atlas Dec 4, 2026.
 Phase: 1
 Tier: T1          Agent: Atlas
 Stories: B to G             Needs: T004
