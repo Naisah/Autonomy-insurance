@@ -239,6 +239,13 @@ describe('accounts: /users and change-password', () => {
       expect((await app.inject({ method: 'GET', url: '/auth/me', headers })).statusCode).toBe(401);
     });
 
+    it('rejects a correct-password login on POST /auth/login for a user deactivated in the store', async () => {
+      store.users.find((u) => u.id === otherAgent.id)!.status = 'Deactivated';
+      const login = await signIn(otherAgent, PW);
+      expect(login.statusCode).toBe(401);
+      expect(login.json().accessToken).toBeUndefined();
+    });
+
     it('does not let an Admin deactivate themselves', async () => {
       const res = await app.inject({ method: 'PATCH', url: `/users/${admin.id}`, headers: await token(admin), payload: { status: 'Deactivated' } });
       expect(res.statusCode).toBe(409);
