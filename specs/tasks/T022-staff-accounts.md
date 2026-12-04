@@ -1,5 +1,5 @@
 # T022 Staff accounts, roles, must-change-password
-Status: Ready. Specs 00 to 07 Approved Nov 26, 2026 (PR #2). Start only when PR #2 and every task in Needs are merged to main.
+Status: In progress (Forge, branch agent/T022-staff-accounts; code written, tests NOT yet run: disk full).
 Phase: 2
 Tier: T2          Agent: Forge
 Stories: A4             Needs: T021
@@ -23,4 +23,9 @@ Done when:
 - [ ] A deactivated user cannot log in.
 - [ ] A user with must-change-password must change it before other routes work.
 Questions: (agent writes here, sets Status to Blocked and stops if the spec is silent)
-Handoff: (agent fills in: what changed, how to run checks, what is left)
+Handoff:
+- Changed: `services/auth/src/modules/accounts/` (store.ts, routes.ts) and `services/auth/test/accounts/` (accounts.test.ts, memory-accounts-store.ts). Routes: GET/POST /users, GET/PATCH /users/{id}, POST /auth/change-password.
+- Rules: only Admin creates (403 otherwise); Agent needs an active Manager as reportsTo, Manager defaults to the calling Admin; temporary password follows the A1 rule; staff start with mustChangePassword = true and a 10-client default limit (spec 04). Manager sees own agents and their clients, and may only change maxClients of own-team agents. Deactivating revokes all sessions (login and session stores already refuse non-Active users). Change-password revokes the other sessions and clears the flag.
+- Must-change gate: `/users*` return 403 (fields.mustChangePassword) until the password is changed. Other auth modules (/auth/me, logout, refresh) are outside Owns and are not gated; if they must be, a follow-up task is needed.
+- NOT RUN: `npm ci` failed with ENOSPC (disk 100% full), so `npm test` in services/auth and tsc were never executed. Run `npm ci && npm test --workspace services/auth` first and fix any failures before opening the PR.
+- Left: run tests, open PR to main, set Status In review. Assignment re-run on create/activate and directory outbox events belong to T026/T023.
