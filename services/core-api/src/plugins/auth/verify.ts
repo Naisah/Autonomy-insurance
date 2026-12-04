@@ -2,7 +2,7 @@ import { verify } from 'node:crypto';
 
 export interface TokenClaims {
   sub: string;
-  aud: string | string[];
+  aud: string;
   iss: string;
   iat?: number;
   exp: number;
@@ -37,9 +37,7 @@ export async function verifyToken(token: string, getKey: KeyLookup, o: VerifyOpt
   if (!key) return null;
   if (!verify('RSA-SHA256', Buffer.from(`${h}.${p}`), key, Buffer.from(s, 'base64url'))) return null;
   if (typeof claims.sub !== 'string' || claims.iss !== o.issuer) return null;
-  const aud = claims.aud;
-  const audOk = Array.isArray(aud) ? aud.includes(o.audience) : aud === o.audience;
-  if (!audOk) return null;
+  if (claims.aud !== o.audience) return null; // exact string match; an array audience is rejected
   const nowMs = (o.now ?? Date.now)();
   if (typeof claims.exp !== 'number' || claims.exp * 1000 <= nowMs) return null;
   return claims as TokenClaims;

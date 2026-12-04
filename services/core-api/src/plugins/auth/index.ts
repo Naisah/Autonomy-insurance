@@ -47,38 +47,56 @@ export default fp<AuthPluginOptions>(async (app, opts) => {
   const jwksUrl = opts.jwksUrl ?? process.env.AUTH_JWKS_URL ?? 'http://localhost:4001/.well-known/jwks.json';
   const jwks = createJwksCache({ url: jwksUrl, fetch: opts.fetch, now: opts.now });
 
-  registerLimits(app, {
+  const limiter = registerLimits(app, {
     corsOrigin: opts.corsOrigin ?? process.env.CORS_ORIGIN,
     rateLimitMax: opts.rateLimitMax,
     rateLimitWindowMs: opts.rateLimitWindowMs,
+    now: opts.now,
   });
 
-  async function claimsFor(req: FastifyRequest): Promise<TokenClaims> {
+  /** Counts the request against the limit: per user once the token is verified, else per client address. */
+  function limit(req: FastifyRequest, reply: FastifyReply, key: string): void {
+    const wait = limiter.consume(key);
+    if (wait > 0) {
+      reply.header('retry-after', String(wait));
+      throw new AppError('RATE_LIMITED', 'Too many requests, try again shortly');
+    }
+  }
+
+  async function claimsFor(req: FastifyRequest, reply: FastifyReply): Promise<TokenClaims> {
     const h = req.headers.authorization;
     const m = typeof h === 'string' ? /^Bearer ([\w-]+\.[\w-]+\.[\w-]+)$/.exec(h) : null;
-    if (!m) throw unauthorized();
-    try {
-      const claims = await verifyToken(m[1]!, (kid) => jwks.getKey(kid), { audience, issuer, now: opts.now });
-      if (!claims) throw unauthorized();
-      return claims;
-    } catch (err) {
-      if (err instanceof AppError) throw err;
-      throw unauthorized(); // auth unreachable and nothing cached: cannot prove the token
+    if (!m) {
+      // No header is counted per address in onRequest; a malformed one is counted here.
+      if (h !== undefined) limit(req, reply, `ip:${req.ip}`);
+      throw unauthorized();
     }
+    let claims: TokenClaims | null = null;
+    try {
+      claims = await verifyToken(m[1]!, (kid) => jwks.getKey(kid), { audience, issuer, now: opts.now });
+    } catch {
+      claims = null; // auth unreachable and nothing cached: cannot prove the token
+    }
+    if (!claims) {
+      limit(req, reply, `ip:${req.ip}`);
+      throw unauthorized();
+    }
+    limit(req, reply, `sub:${claims.sub}`);
+    return claims;
   }
 
   app.decorateRequest('user', undefined);
   app.decorateRequest('service', undefined);
 
-  app.decorate('authenticateUser', async (req: FastifyRequest) => {
-    const c = await claimsFor(req);
+  app.decorate('authenticateUser', async (req: FastifyRequest, reply: FastifyReply) => {
+    const c = await claimsFor(req, reply);
     // A service token has a scope and no session; a user token has a session and a role.
     if (c.scope !== undefined || typeof c.sid !== 'string' || typeof c.role !== 'string') throw unauthorized();
     req.user = { userId: c.sub, role: c.role, sessionId: c.sid };
   });
 
-  app.decorate('authenticateService', (scope: string) => async (req: FastifyRequest) => {
-    const c = await claimsFor(req);
+  app.decorate('authenticateService', (scope: string) => async (req: FastifyRequest, reply: FastifyReply) => {
+    const c = await claimsFor(req, reply);
     if (c.sid !== undefined || c.role !== undefined || typeof c.scope !== 'string') throw unauthorized();
     const scopes = c.scope.split(' ').filter(Boolean);
     if (!scopes.includes(scope)) throw new AppError('FORBIDDEN', "You don't have access to this");

@@ -27,6 +27,6 @@ Handoff:
 - Changed: new plugin in `services/core-api/src/plugins/auth/` (`index.ts` plugin, `jwks.ts` cached JWKS client, `verify.ts` RS256 check, `limits.ts` rate limit and CORS) plus tests in `test/plugins/auth/auth.test.ts`.
 - Use: `await app.register(authPlugin)`; then `preHandler: app.authenticateUser` (sets `req.user`) or `app.authenticateService("reward:write")` (sets `req.service`). Options default to env `AUTH_JWKS_URL`, `JWT_ISSUER`, `JWT_AUDIENCE`, `CORS_ORIGIN`.
 - Rules: user routes need `sid` and `role` and no `scope`; service routes need a `scope` claim and no `sid`/`role`. Wrong audience (incl. rewards-api), expiry, issuer, kid, signature or non-RS256 all give 401. Missing service scope gives 403. JWKS cached 5 min, refetch on unknown kid at most every 30 s, stale cache kept if auth is down.
-- No new dependencies: verification uses node:crypto; rate limit (300 req/min per IP, in memory) and exact-origin CORS are small hooks, because package.json is outside Owns.
+- No new dependencies: verification uses node:crypto; rate limit (100 req/min per user from the verified token, per IP when there is no valid token, in memory) and exact-origin CORS are small hooks, because package.json is outside Owns.
 - Check: `npm ci` at repo root, then in `services/core-api` run `npm test` (20 passed) and `tsc --noEmit`.
 - Left: `app.ts` does not register the plugin (outside Owns). A later task must register it and apply the preHandlers to routes.

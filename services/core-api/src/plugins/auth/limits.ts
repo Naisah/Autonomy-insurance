@@ -3,16 +3,36 @@ import { errorBody } from '../../errors.js';
 
 export interface LimitOptions {
   corsOrigin?: string;
-  /** Requests per window per client address. */
+  /** Requests per window per user (per client address when there is no valid token). Default 100 (spec 03 section 13). */
   rateLimitMax?: number;
   rateLimitWindowMs?: number;
+  now?: () => number;
+}
+
+export interface Limiter {
+  /** Counts one request for the key. Returns the seconds to wait when over the limit, else 0. */
+  consume(key: string): number;
 }
 
 /** Simple in-memory fixed-window limiter and exact-origin CORS. Both run before routing. */
-export function registerLimits(app: FastifyInstance, o: LimitOptions): void {
-  const max = o.rateLimitMax ?? 300;
+export function registerLimits(app: FastifyInstance, o: LimitOptions): Limiter {
+  const max = o.rateLimitMax ?? 100;
+  const clock = o.now ?? Date.now;
   const windowMs = o.rateLimitWindowMs ?? 60_000;
   const hits = new Map<string, { count: number; resetAt: number }>();
+  const limiter: Limiter = {
+    consume(key) {
+      const now = clock();
+      let e = hits.get(key);
+      if (!e || e.resetAt <= now) {
+        e = { count: 0, resetAt: now + windowMs };
+        hits.set(key, e);
+      }
+      e.count += 1;
+      if (hits.size > 10_000) for (const [k, v] of hits) if (v.resetAt <= now) hits.delete(k);
+      return e.count > max ? Math.max(1, Math.ceil((e.resetAt - now) / 1000)) : 0;
+    },
+  };
 
   app.addHook('onRequest', async (req, reply) => {
     const origin = req.headers.origin;
@@ -30,21 +50,18 @@ export function registerLimits(app: FastifyInstance, o: LimitOptions): void {
       }
     }
 
-    const now = Date.now();
-    const key = req.ip;
-    let e = hits.get(key);
-    if (!e || e.resetAt <= now) {
-      e = { count: 0, resetAt: now + windowMs };
-      hits.set(key, e);
+    // Requests carrying a token are counted per user after the token is verified (see index.ts).
+    // Requests without one are counted per client address here.
+    if (req.headers.authorization === undefined) {
+      const wait = limiter.consume(`ip:${req.ip}`);
+      if (wait > 0) {
+        reply
+          .header('retry-after', String(wait))
+          .code(429)
+          .send(errorBody('RATE_LIMITED', 'Too many requests, try again shortly', req.id));
+        return reply;
+      }
     }
-    e.count += 1;
-    if (e.count > max) {
-      reply
-        .header('retry-after', String(Math.max(1, Math.ceil((e.resetAt - now) / 1000))))
-        .code(429)
-        .send(errorBody('RATE_LIMITED', 'Too many requests, try again shortly', req.id));
-      return reply;
-    }
-    if (hits.size > 10_000) for (const [k, v] of hits) if (v.resetAt <= now) hits.delete(k);
   });
+  return limiter;
 }

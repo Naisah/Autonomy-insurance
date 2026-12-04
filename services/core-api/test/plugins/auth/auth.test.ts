@@ -70,6 +70,12 @@ describe('user routes', () => {
     expect((await get(user({ aud: 'something-else' }))).statusCode).toBe(401);
   });
 
+  it('an audience array that contains core-api is rejected', async () => {
+    await build();
+    expect((await get(user({ aud: ['core-api', 'rewards-api'] }))).statusCode).toBe(401);
+    expect((await post(service({ aud: ['core-api'] }))).statusCode).toBe(401);
+  });
+
   it('a token with the rewards-api audience is rejected', async () => {
     await build();
     expect((await get(user({ aud: 'rewards-api' }))).statusCode).toBe(401);
@@ -156,6 +162,42 @@ describe('rate limit and CORS', () => {
     expect(res.statusCode).toBe(429);
     expect(res.json().error.code).toBe('RATE_LIMITED');
     expect(res.headers['retry-after']).toBeTruthy();
+  });
+
+  it('limits per user, not per address', async () => {
+    await build({ rateLimitMax: 2 });
+    for (let i = 0; i < 2; i++) expect((await get(user({ sub: 'a' }))).statusCode).toBe(200);
+    expect((await get(user({ sub: 'a' }))).statusCode).toBe(429);
+    expect((await get(user({ sub: 'b' }))).statusCode).toBe(200);
+  });
+
+  it('defaults to 100 requests per minute per user', async () => {
+    await build();
+    const t = user();
+    for (let i = 0; i < 100; i++) expect((await get(t)).statusCode).toBe(200);
+    expect((await get(t)).statusCode).toBe(429);
+  });
+
+  it('counts bad tokens and unauthenticated requests per address', async () => {
+    await build({ rateLimitMax: 2 });
+    await get('a.b.c');
+    await get('a.b.c');
+    expect((await get('a.b.c')).statusCode).toBe(429);
+    await app.close();
+    await build({ rateLimitMax: 2 });
+    await get();
+    await get();
+    expect((await get()).statusCode).toBe(429);
+  });
+
+  it('uses the injected clock for the window', async () => {
+    let t = 1_000_000;
+    await build({ rateLimitMax: 1, rateLimitWindowMs: 60_000, now: () => t });
+    const tok = user({ exp: Math.floor(Date.now() / 1000) + 9_999_999 });
+    expect((await get(tok)).statusCode).toBe(200);
+    expect((await get(tok)).statusCode).toBe(429);
+    t += 60_001;
+    expect((await get(tok)).statusCode).toBe(200);
   });
 
   it('allows only the configured origin and answers preflight', async () => {
