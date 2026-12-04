@@ -1,0 +1,437 @@
+// Core database (autonomy_core). Written from specs/04-data-model.md sections 1, 3, 5.
+// Prisma cannot express CHECK constraints, partial indexes or sequences;
+// those are in prisma/migrations/20261129000000_init/migration.sql (hand-added after the generated SQL).
+// No foreign keys to the auth database: *_user_id columns are plain uuid (spec 04 section 1).
+// messages.id is supplied by the app as a uuidv7 (time-ordered); the DB default is only a fallback.
+// No discount or payout-reduction column exists anywhere (D1, D2).
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  Admin
+  Manager
+  Agent
+  Client
+}
+
+enum UserStatus {
+  Active
+  Deactivated
+}
+
+enum Availability {
+  Available
+  Away
+}
+
+enum MessageKind {
+  Text
+  System
+  Handoff
+  Attachment
+}
+
+enum AttachmentType {
+  ImageJpeg
+  ImagePng
+  Pdf
+}
+
+enum EscalationStatus {
+  Open
+  Resolved
+}
+
+enum AiRole {
+  User
+  Assistant
+}
+
+enum EstimateStatus {
+  Draft
+  Sent
+  ChangesRequested
+  Approved
+}
+
+enum PolicyStatus {
+  Active
+  Lapsed
+  Closed
+}
+
+enum PaymentStatus {
+  Upcoming
+  Paid
+}
+
+enum ClaimType {
+  Death
+  CriticalIllness
+  Disability
+}
+
+enum ClaimStatus {
+  Draft
+  Submitted
+  UnderReview
+  NeedsInfo
+  Approved
+  Paid
+  Rejected
+}
+
+enum RewardStatus {
+  Bronze
+  Silver
+  Gold
+  Platinum
+}
+
+enum EffectKind {
+  CollectionExtension
+  PayoutDelay
+}
+
+enum NotificationType {
+  NoAgentAvailable
+  ClientAssigned
+}
+
+// Read-only projection from auth events. Only auth events write it (seed and tests insert directly).
+model DirectoryUser {
+  userId       String        @id @map("user_id") @db.Uuid
+  fullName     String        @map("full_name")
+  role         Role
+  reportsTo    String?       @map("reports_to") @db.Uuid
+  status       UserStatus
+  availability Availability?
+  maxClients   Int?          @map("max_clients") @db.SmallInt
+  version      Int
+  syncedAt     DateTime      @map("synced_at") @db.Timestamptz(6)
+
+  @@index([reportsTo])
+  @@index([role])
+  @@map("directory_users")
+}
+
+model Conversation {
+  id           String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  clientUserId String   @unique @map("client_user_id") @db.Uuid
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  messages           Message[]
+  reads              ConversationRead[]
+  escalations        Escalation[]
+  messageAttachments MessageAttachment[]
+
+  @@map("conversations")
+}
+
+model ConversationRead {
+  conversationId    String   @map("conversation_id") @db.Uuid
+  userId            String   @map("user_id") @db.Uuid
+  lastReadMessageId String?  @map("last_read_message_id") @db.Uuid
+  updatedAt         DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  conversation Conversation @relation(fields: [conversationId], references: [id])
+
+  @@id([conversationId, userId])
+  @@index([userId])
+  @@map("conversation_reads")
+}
+
+model Message {
+  id              String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  conversationId  String      @map("conversation_id") @db.Uuid
+  senderUserId    String?     @map("sender_user_id") @db.Uuid
+  kind            MessageKind
+  body            String
+  clientMessageId String?     @map("client_message_id")
+  createdAt       DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  conversation Conversation       @relation(fields: [conversationId], references: [id])
+  attachment   MessageAttachment?
+
+  // Dedupe on resend (spec 04 section 5). Nulls are distinct in Postgres, so system messages are not affected.
+  @@unique([conversationId, senderUserId, clientMessageId])
+  @@index([conversationId, id(sort: Desc)], map: "messages_conversation_id_id_desc_idx")
+  @@map("messages")
+}
+
+model MessageAttachment {
+  id               String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  messageId        String         @unique @map("message_id") @db.Uuid
+  conversationId   String         @map("conversation_id") @db.Uuid
+  uploadedByUserId String         @map("uploaded_by_user_id") @db.Uuid
+  fileName         String         @map("file_name")
+  mimeType         AttachmentType @map("mime_type")
+  sizeBytes        Int            @map("size_bytes")
+  storageKey       String         @unique @map("storage_key")
+  sha256           String
+  createdAt        DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  message      Message      @relation(fields: [messageId], references: [id])
+  conversation Conversation @relation(fields: [conversationId], references: [id])
+
+  @@index([conversationId])
+  @@map("message_attachments")
+}
+
+model Escalation {
+  id                String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  conversationId    String           @map("conversation_id") @db.Uuid
+  escalatedByUserId String           @map("escalated_by_user_id") @db.Uuid
+  managerUserId     String           @map("manager_user_id") @db.Uuid
+  reason            String
+  status            EscalationStatus
+  resolvedByUserId  String?          @map("resolved_by_user_id") @db.Uuid
+  createdAt         DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  resolvedAt        DateTime?        @map("resolved_at") @db.Timestamptz(6)
+
+  conversation Conversation @relation(fields: [conversationId], references: [id])
+
+  @@index([conversationId])
+  @@index([managerUserId, status])
+  // Partial unique index "one Open escalation per conversation" is in the migration SQL.
+  @@map("escalations")
+}
+
+model AiConversation {
+  id           String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  clientUserId String   @unique @map("client_user_id") @db.Uuid
+  unknownCount Int      @default(0) @map("unknown_count") @db.SmallInt
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  messages AiMessage[]
+
+  @@map("ai_conversations")
+}
+
+model AiMessage {
+  id               String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  aiConversationId String   @map("ai_conversation_id") @db.Uuid
+  role             AiRole
+  body             String
+  refused          Boolean  @default(false)
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  aiConversation AiConversation @relation(fields: [aiConversationId], references: [id], onDelete: Cascade)
+
+  @@index([aiConversationId, createdAt])
+  @@map("ai_messages")
+}
+
+model Estimate {
+  id             String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  clientUserId   String         @map("client_user_id") @db.Uuid
+  age            Int            @db.SmallInt
+  coverageAmount Decimal        @map("coverage_amount") @db.Decimal(14, 2)
+  termYears      Int            @map("term_years") @db.SmallInt
+  monthlyPremium Decimal        @map("monthly_premium") @db.Decimal(14, 2)
+  formulaVersion String         @map("formula_version")
+  breakdown      Json
+  status         EstimateStatus
+  reviewerUserId String?        @map("reviewer_user_id") @db.Uuid
+  reviewNote     String?        @map("review_note")
+  sentAt         DateTime?      @map("sent_at") @db.Timestamptz(6)
+  reviewedAt     DateTime?      @map("reviewed_at") @db.Timestamptz(6)
+  createdAt      DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime       @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  policy Policy?
+
+  @@index([clientUserId])
+  @@map("estimates")
+}
+
+model Policy {
+  id             String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  policyNumber   String       @unique @map("policy_number")
+  estimateId     String       @unique @map("estimate_id") @db.Uuid
+  clientUserId   String       @map("client_user_id") @db.Uuid
+  agentUserId    String       @map("agent_user_id") @db.Uuid
+  productName    String       @map("product_name")
+  coverageAmount Decimal      @map("coverage_amount") @db.Decimal(14, 2)
+  termYears      Int          @map("term_years") @db.SmallInt
+  monthlyPremium Decimal      @map("monthly_premium") @db.Decimal(14, 2)
+  startDate      DateTime     @map("start_date") @db.Date
+  status         PolicyStatus @default(Active)
+  beneficiaries  Json
+  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime     @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  estimate      Estimate              @relation(fields: [estimateId], references: [id])
+  scheduleItems PremiumScheduleItem[]
+  claims        Claim[]
+  rewardEffects RewardEffect[]
+
+  @@index([clientUserId])
+  @@map("policies")
+}
+
+model PremiumScheduleItem {
+  id       String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  policyId String        @map("policy_id") @db.Uuid
+  sequence Int           @db.SmallInt
+  dueDate  DateTime      @map("due_date") @db.Date
+  amount   Decimal       @db.Decimal(14, 2)
+  status   PaymentStatus @default(Upcoming)
+  paidAt   DateTime?     @map("paid_at") @db.Timestamptz(6)
+
+  policy Policy @relation(fields: [policyId], references: [id])
+
+  @@unique([policyId, sequence])
+  @@index([policyId, dueDate])
+  @@map("premium_schedule_items")
+}
+
+model Claim {
+  id                     String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  claimNumber            String      @unique @map("claim_number")
+  clientUserId           String      @map("client_user_id") @db.Uuid
+  policyId               String      @map("policy_id") @db.Uuid
+  claimType              ClaimType   @map("claim_type")
+  eventDate              DateTime    @map("event_date") @db.Date
+  amountRequested        Decimal     @map("amount_requested") @db.Decimal(14, 2)
+  description            String
+  status                 ClaimStatus
+  amountApproved         Decimal?    @map("amount_approved") @db.Decimal(14, 2)
+  standardProcessingDays Int?        @map("standard_processing_days") @db.SmallInt
+  payoutDelayDays        Int         @default(0) @map("payout_delay_days") @db.SmallInt
+  // Client-only. Never in agent, manager or admin responses.
+  payoutDueDate          DateTime?   @map("payout_due_date") @db.Date
+  rewardEffectId         String?     @map("reward_effect_id") @db.Uuid
+  assignedAgentUserId    String?     @map("assigned_agent_user_id") @db.Uuid
+  submittedAt            DateTime?   @map("submitted_at") @db.Timestamptz(6)
+  decidedAt              DateTime?   @map("decided_at") @db.Timestamptz(6)
+  paidAt                 DateTime?   @map("paid_at") @db.Timestamptz(6)
+  createdAt              DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt              DateTime    @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  policy       Policy          @relation(fields: [policyId], references: [id])
+  rewardEffect RewardEffect?   @relation("ClaimRewardEffect", fields: [rewardEffectId], references: [id])
+  documents    ClaimDocument[]
+  events       ClaimEvent[]
+  effects      RewardEffect[]  @relation("EffectClaim")
+
+  @@index([clientUserId])
+  @@index([policyId])
+  @@index([assignedAgentUserId, status])
+  @@map("claims")
+}
+
+model ClaimDocument {
+  id               String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  claimId          String   @map("claim_id") @db.Uuid
+  fileName         String   @map("file_name")
+  fileSizeBytes    Int      @map("file_size_bytes")
+  mimeType         String   @map("mime_type")
+  uploadedByUserId String   @map("uploaded_by_user_id") @db.Uuid
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  claim Claim @relation(fields: [claimId], references: [id])
+
+  @@index([claimId])
+  @@map("claim_documents")
+}
+
+model ClaimEvent {
+  id          String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  claimId     String       @map("claim_id") @db.Uuid
+  actorUserId String       @map("actor_user_id") @db.Uuid
+  fromStatus  ClaimStatus? @map("from_status")
+  toStatus    ClaimStatus  @map("to_status")
+  note        String?
+  createdAt   DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  claim Claim @relation(fields: [claimId], references: [id])
+
+  @@index([claimId, createdAt])
+  @@map("claim_events")
+}
+
+model RewardResult {
+  id           String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  clientUserId String       @map("client_user_id") @db.Uuid
+  period       String
+  points       Int          @db.SmallInt
+  rewardStatus RewardStatus @map("reward_status")
+  receivedAt   DateTime     @default(now()) @map("received_at") @db.Timestamptz(6)
+  updatedAt    DateTime     @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@unique([clientUserId, period])
+  @@map("reward_results")
+}
+
+model RewardStatusHistory {
+  id            String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  clientUserId  String       @map("client_user_id") @db.Uuid
+  period        String
+  rewardStatus  RewardStatus @map("reward_status")
+  points        Int          @db.SmallInt
+  effectiveFrom DateTime     @default(now()) @map("effective_from") @db.Timestamptz(6)
+
+  effects RewardEffect[]
+
+  @@index([clientUserId, effectiveFrom(sort: Desc)])
+  @@map("reward_status_history")
+}
+
+model RewardEffect {
+  id           String     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  clientUserId String     @map("client_user_id") @db.Uuid
+  historyId    String     @map("history_id") @db.Uuid
+  kind         EffectKind
+  policyId     String?    @map("policy_id") @db.Uuid
+  claimId      String?    @map("claim_id") @db.Uuid
+  days         Int        @db.SmallInt
+  reasonLabel  String     @map("reason_label")
+  createdAt    DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  history RewardStatusHistory @relation(fields: [historyId], references: [id])
+  policy  Policy?             @relation(fields: [policyId], references: [id])
+  claim   Claim?              @relation("EffectClaim", fields: [claimId], references: [id])
+  claims  Claim[]             @relation("ClaimRewardEffect")
+
+  @@index([clientUserId])
+  @@index([historyId])
+  @@map("reward_effects")
+}
+
+model Setting {
+  key             String   @id
+  value           Json
+  updatedByUserId String?  @map("updated_by_user_id") @db.Uuid
+  updatedAt       DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@map("settings")
+}
+
+model UserPreference {
+  userId        String   @id @map("user_id") @db.Uuid
+  notifications Json     @default("{\"chatMessages\": true, \"estimateUpdates\": true, \"claimUpdates\": true}")
+  updatedAt     DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@map("user_preferences")
+}
+
+model Notification {
+  id              String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  recipientUserId String           @map("recipient_user_id") @db.Uuid
+  type            NotificationType
+  body            String
+  relatedUserId   String?          @map("related_user_id") @db.Uuid
+  readAt          DateTime?        @map("read_at") @db.Timestamptz(6)
+  createdAt       DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([recipientUserId, createdAt(sort: Desc)])
+  @@map("notifications")
+}
