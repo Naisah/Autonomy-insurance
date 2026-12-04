@@ -29,6 +29,10 @@ How the suite gets a real database: `support.ts` uses `TEST_DATABASE_URL` when s
 creates the test database if missing, applies `services/auth/prisma/migrations` with
 `prisma migrate deploy`, points the service at it, and truncates the auth tables between tests.
 Requires the docker-compose Postgres (`docker compose up -d postgres`).
+When Postgres is unreachable (no Docker, as in the Nightly tests run), the acceptance suite is
+skipped with a warning instead of failing, so `npm test` stays green; the 15 tests show as skipped.
+Safety guard: the database name must end in `_test`; otherwise setup and `resetTestData()` throw
+before any TRUNCATE (Lens review fix, PR #43).
 
 How to run the checks:
 - `npm test --workspace services/auth` (53 tests: 38 existing + 15 acceptance)

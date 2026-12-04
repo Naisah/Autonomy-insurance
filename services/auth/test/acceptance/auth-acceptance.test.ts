@@ -11,6 +11,7 @@ import { db as appDb } from '../../src/shared/db.js';
 import {
   decodeJwt,
   disconnectTestDatabase,
+  postgresReachable,
   prepareTestDatabase,
   resetTestData,
   seedAgentHierarchy,
@@ -30,6 +31,12 @@ const validRegistration = {
 
 let app: FastifyInstance;
 
+// Skip (not fail) when no Postgres is reachable, so `npm test` works without Docker.
+const dbUp = await postgresReachable();
+if (!dbUp) {
+  console.warn('auth acceptance suite skipped: Postgres not reachable. Run `docker compose up -d postgres`.');
+}
+
 const register = (payload: Record<string, unknown>) =>
   app.inject({ method: 'POST', url: '/auth/register', payload });
 const login = (payload: Record<string, unknown>) => app.inject({ method: 'POST', url: '/auth/login', payload });
@@ -39,16 +46,19 @@ const cookieValue = (res: { headers: Record<string, unknown> }): string =>
   /^ai_refresh=([^;]*)/.exec(String(res.headers['set-cookie']))![1]!;
 
 beforeAll(async () => {
+  if (!dbUp) return;
   await prepareTestDatabase();
   app = await buildApp();
 }, DB_TIMEOUT);
 
 beforeEach(async () => {
+  if (!dbUp) return;
   setAssignHook(undefined);
   await resetTestData();
 });
 
 afterAll(async () => {
+  if (!dbUp) return;
   setAssignHook(undefined);
   if (app) await app.close();
   if (app) {
@@ -58,7 +68,7 @@ afterAll(async () => {
   await disconnectTestDatabase();
 }, DB_TIMEOUT);
 
-describe('A1 register and log in with email and password', () => {
+describe.skipIf(!dbUp)('A1 register and log in with email and password', () => {
   it('A1: register needs full name, email, password and agreement to terms', async () => {
     const res = await register({});
 
@@ -206,7 +216,7 @@ describe('A1 register and log in with email and password', () => {
   }, TEST_TIMEOUT);
 });
 
-describe('A3 token-based session and logout', () => {
+describe.skipIf(!dbUp)('A3 token-based session and logout', () => {
   it('A3: login returns a 15-minute access token and a 7-day refresh token, rotated on use', async () => {
     await seedUser({ email: 'client@example.com', role: 'Client' });
 

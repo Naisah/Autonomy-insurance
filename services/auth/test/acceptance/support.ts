@@ -6,6 +6,7 @@
 //
 // Start Postgres with: docker compose up -d postgres
 import { execSync } from 'node:child_process';
+import net from 'node:net';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -14,6 +15,22 @@ const authRoot = path.resolve(here, '../..');
 
 export const TEST_DATABASE_URL =
   process.env.TEST_DATABASE_URL ?? 'postgresql://postgres:postgres@localhost:5432/autonomy_auth_test';
+
+// True when the test database server accepts a TCP connection. The acceptance suite skips
+// itself (with a message) when this is false, so `npm test` works on machines without Docker.
+export function postgresReachable(timeoutMs = 1500): Promise<boolean> {
+  const url = new URL(TEST_DATABASE_URL);
+  return new Promise((resolve) => {
+    const socket = net.connect({ host: url.hostname, port: Number(url.port || 5432) });
+    const done = (ok: boolean) => {
+      socket.destroy();
+      resolve(ok);
+    };
+    socket.setTimeout(timeoutMs, () => done(false));
+    socket.once('connect', () => done(true));
+    socket.once('error', () => done(false));
+  });
+}
 
 type PrismaClientType = import('@prisma/client').PrismaClient;
 type PrismaModule = typeof import('@prisma/client');
@@ -50,8 +67,9 @@ function run(command: string, env: NodeJS.ProcessEnv = {}): string {
 export async function prepareTestDatabase(): Promise<PrismaClientType> {
   const url = new URL(TEST_DATABASE_URL);
   const database = decodeURIComponent(url.pathname.replace(/^\//, ''));
-  if (!/^[a-z][a-z0-9_]*$/.test(database)) {
-    throw new Error(`Unsafe test database name: ${database}`);
+  // The suite truncates every auth table, so it must never run against a dev database.
+  if (!/^[a-z][a-z0-9_]*_test$/.test(database)) {
+    throw new Error(`Refusing to run: the test database name must end in _test (got "${database}")`);
   }
 
   // The Prisma client is generated from services/auth/prisma/schema.prisma. Running generate
@@ -86,8 +104,16 @@ export function testDb(): PrismaClientType {
   return prisma;
 }
 
+function assertTestDatabase(): void {
+  const database = decodeURIComponent(new URL(TEST_DATABASE_URL).pathname.replace(/^\//, ''));
+  if (!/^[a-z][a-z0-9_]*_test$/.test(database)) {
+    throw new Error(`Refusing to truncate: the test database name must end in _test (got "${database}")`);
+  }
+}
+
 // Empties every auth table between tests. RESTART IDENTITY keeps ids predictable.
 export async function resetTestData(): Promise<void> {
+  assertTestDatabase();
   await testDb().$executeRawUnsafe(
     'TRUNCATE TABLE "auth_events", "service_accounts", "login_attempts", "sso_codes", "refresh_tokens", "sessions", "users" RESTART IDENTITY CASCADE',
   );
