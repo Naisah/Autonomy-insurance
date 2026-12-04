@@ -26,5 +26,6 @@ Done when:
 Notes:
 - New split from T024 (docs/implementation-plan.md section 9); spec 07 updated in PR #2.
 - `/internal/users/{id}/reports-to` and SSO stay in T024b (Phase 6).
+- Seeding: T013 leaves `service_accounts` empty (Atlas, Dec 5, 2026). In the Handoff, name the service accounts and the `.env` variables their secrets come from, so a Seedling follow-up can seed them without putting secrets in code.
 Questions: (agent writes here, sets Status to Blocked and stops if the spec is silent)
 Handoff: (agent fills in: what changed, how to run checks, what is left)
