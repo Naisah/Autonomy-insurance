@@ -1,5 +1,5 @@
 # T007 Scaffold apps/mobile and packages/dart_shared
-Status: Blocked
+Status: In review (Flutterby, branch agent/T007-mobile-scaffold, PR #18, needs-human). Android SDK licenses accepted Dec 4, 2026; emulator launch still unverified.
 Phase: 1
 Tier: T3          Agent: Flutterby
 Stories: all             Needs: T000
