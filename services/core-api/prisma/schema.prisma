@@ -162,7 +162,7 @@ model Message {
 
   // Dedupe on resend (spec 04 section 5). Nulls are distinct in Postgres, so system messages are not affected.
   @@unique([conversationId, senderUserId, clientMessageId])
-  // Index (conversation_id, id desc) is added in the migration SQL.
+  @@index([conversationId, id(sort: Desc)], map: "messages_conversation_id_id_desc_idx")
   @@map("messages")
 }
 
