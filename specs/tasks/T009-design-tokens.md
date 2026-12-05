@@ -1,4 +1,4 @@
-﻿# T009 Design tokens for web and Flutter
+# T009 Design tokens for web and Flutter
 Status: Blocked. Specs 00 to 07 Approved Nov 26, 2026 (PR #2). Start only when PR #2 and every task in Needs are merged to main.
 Phase: 1
 Tier: T3          Agent: Pixel
