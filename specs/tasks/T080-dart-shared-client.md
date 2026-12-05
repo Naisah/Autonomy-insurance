@@ -1,5 +1,5 @@
 # T080 dart_shared: generated client, models, token storage, premium
-Status: Ready. Specs 00 to 07 Approved Nov 26, 2026 (PR #2). Start only when PR #2 and every task in Needs are merged to main.
+Status: Ready. Owns widened by the team lead on Dec 5, 2026 (project thread decision); see Questions for the answers.
 Phase: 2
 Tier: T2          Agent: Flutterby
 Stories: C2, X3             Needs: T007, T001, T002, T014
@@ -8,6 +8,8 @@ Specs to read: 05 section 6; 03 section 11; T002 vectors
 Owns:
 - `packages/dart_shared/lib/**` except `lib/theme/**`
 - `packages/dart_shared/test/**`
+- `packages/dart_shared/pubspec.yaml` (dependencies and dev dependencies the generated client and `swagger_parser` need; give reasons in Handoff)
+- `packages/dart_shared/swagger_parser.yaml` and `packages/dart_shared/tool/**` (generator config and the regenerate script)
 Do not touch: anything else, especially:
 - apps/rewards/**
 - `packages/dart_shared/lib/theme/**`
@@ -21,4 +23,5 @@ Done when:
 - [ ] `flutter test` passes every T002 vector.
 - [ ] The client compiles against the current contract.
 Questions: (agent writes here, sets Status to Blocked and stops if the spec is silent)
+- Answered Dec 5, 2026 (from draft PR #41): yes, T080 owns `packages/dart_shared/pubspec.yaml`, the `swagger_parser` config and a regenerate script under `tool/`. Keep the package name and the `lib/theme/**` exports (T009) unchanged in pubspec.yaml. Do not edit apps/mobile or apps/rewards pubspecs.
 Handoff: (agent fills in: what changed, how to run checks, what is left)
