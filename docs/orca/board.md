@@ -1,8 +1,8 @@
 # Task board
 
-Kept by Atlas. Updated Dec 5, 2026 (board run, am, fourth pass). Specs 00 to 07 Approved Nov 26, 2026. A Ready task starts once its Needs are merged.
+Kept by Atlas. Updated Dec 5, 2026 (board run, am, fifth pass). Specs 00 to 07 Approved Nov 26, 2026. A Ready task starts once its Needs are merged.
 
-Today in one line: no merges since the third pass. T030 (#49) now has Lens approval, so both Forge PRs (#47, #49) wait only on Sentinel and a human merge. Pixel's T009 question (#51) is answered and T009 is Ready again. Atlas has no Ready task of its own. This PR replaces board PRs #38, #46, #48 and #50.
+Today in one line: no merges since the fourth pass. Stride rechecked T008 (#44) after the Android licenses were accepted: the toolchain is green but the emulator stays offline, so T008 is still Blocked on a person. Both Forge PRs (#47, #49) wait only on Sentinel and a human merge. Atlas has no Ready task of its own. This PR replaces board PRs #38, #46, #48, #50 and #52.
 
 ## In progress
 (none)
@@ -16,20 +16,22 @@ Today in one line: no merges since the third pass. T030 (#49) now has Lens appro
 ## Blocked
 | Task | Agent | PR | On what |
 |---|---|---|---|
-| [T008](../../specs/tasks/T008-rewards-scaffold.md) Scaffold apps/rewards | Stride | #44 (draft) | `flutter test` passes. The emulator launch needs a person (see "Waiting for a human" item 1). Lens (Dec 4, 17:42) agrees: verify or waive in the task file. |
+| [T008](../../specs/tasks/T008-rewards-scaffold.md) Scaffold apps/rewards | Stride | #44 (draft) | `flutter test` passes (3/3), `flutter analyze` clean. Rechecked Dec 5, 02:49 UTC: licenses accepted and `flutter doctor` green, but the AVD shows `emulator-5554 offline` and `assembleDebug` hangs. Needs a person (see "Waiting for a human" item 1). Lens (Dec 4, 17:42): verify or waive in the task file. |
 
 ## Waiting for a human (not product questions)
-1. **T008 emulator launch (PR #44).** Gradle cannot build inside the Orca runner (`Unable to establish loopback connection`). Please run `flutter run` for `apps/rewards` in a normal terminal and tick the line, or waive it as was done for T007, then take the PR out of draft.
+1. **T008 emulator launch (PR #44).** Android licenses are now accepted and `flutter doctor` is green. It still fails inside the runner (Dec 5): `Medium_Phone_API_37.0` shows as `emulator-5554 offline`, disappears after an ADB restart, and `flutter build apk --debug` hangs at `assembleDebug`. Please cold-boot the AVD from Android Studio (Device Manager, "Cold Boot Now"), then run `flutter run` in `apps/rewards` from a normal terminal and tick the line, or waive it as was done for T007. Then take the PR out of draft.
 2. **T007 emulator launch was never confirmed** (merged Dec 4 with the line open). The same host-terminal `flutter run` in `apps/mobile` would close it. T081 will also check it.
 3. **High-risk PRs need Sentinel and a human merge:** T024a (#47, unblocks T023, then T026 and T031) and T030 (#49). Both have Lens approval.
 4. **T000 Handoff checks still open.** `docker compose up -d` then `psql -l` should list `autonomy_auth`, `autonomy_core`, `autonomy_rewards`. Tick "PR template shows". Neither blocks other tasks.
-5. **Old PRs to close:** #36 (bug log Nov 29, superseded by merged #37), #27 (QA Nov 28) and #28 (logs Nov 28), stale with Lens "changes needed" since Nov 29. **Board PRs #38, #46, #48 and #50 are replaced by this PR**; please close all four. Pixel's #51 (T009 question only) is carried here with the answer; close it too.
+5. **Old PRs to close:** #36 (bug log Nov 29, superseded by merged #37), #27 (QA Nov 28) and #28 (logs Nov 28), stale with Lens "changes needed" since Nov 29. **Board PRs #38, #46, #48, #50 and #52 are replaced by this PR**; please close all five. Pixel's #51 (T009 question only) is carried here with the answer; close it too.
 6. **Ready work with no commits since Dec 4:** T013 (Seedling, #42 draft) and T080 (Flutterby, #41 draft). T009 (Pixel) is Ready again after the answer below. Please start those bots; T009 and T080 gate the whole web and mobile shell chain.
 
 ## Needs the team lead
 (none this run)
 
 ## Answers given this run
+- T008 (#44, commit 1a3c25e) reopened its question after the licenses were accepted. It is an environment problem (AVD offline, Gradle hang in the runner), not a spec question, so it stays under "Waiting for a human" item 1. No other activity since the fourth pass: no merges, no new reviews on #47 or #49, no new bug-log rows and no BUG-* drafts, so no new bug tasks.
+- Carried from #52 (not merged), below.
 - T009 (Pixel, PR #51) asked whether it may edit `apps/web/tailwind.config.ts` to register the theme. Yes: Owns now lists that file, limited to `theme.extend` importing from `apps/web/src/theme`; `content` and `plugins` stay as they are. No other task owns the file. Status back to Ready.
 - T030 (#49) got "Lens: approve" (Dec 5, 01:00 UTC). No new merges to main since the third pass (#50), no new bug-log rows and no BUG-* drafts, so no new bug tasks.
 - Carried from #50 (not merged), below.
