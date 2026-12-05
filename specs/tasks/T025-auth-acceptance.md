@@ -1,5 +1,5 @@
 # T025 Auth acceptance suite for A1 and A3
-Status: In review (Probe, branch agent/T025-auth-acceptance, PR #43, Dec 4, 2026).
+Status: Done. Merged to main (PR #43, Probe) Dec 5, 2026. Marked Done by Atlas Dec 5, 2026.
 Phase: 2
 Tier: T2          Agent: Probe
 Stories: A1, A3             Needs: T021
