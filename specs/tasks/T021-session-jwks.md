@@ -1,5 +1,5 @@
 # T021 Refresh rotation, logout, /auth/me, JWKS
-Status: In review. Specs 00 to 07 Approved Nov 26, 2026 (PR #2). Start only when PR #2 and every task in Needs are merged to main.
+Status: Done. Merged to main (PR #34, Forge). Marked Done by Atlas Dec 10, 2026.
 Phase: 2
 Tier: T1          Agent: Forge
 Stories: A3             Needs: T020
