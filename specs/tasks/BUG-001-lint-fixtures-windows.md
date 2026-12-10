@@ -1,5 +1,5 @@
 # BUG-001 contract:check lint:fixtures fails on Windows
-Status: In review (Atlas, branch agent/BUG-001-lint-fixtures-windows). Turned from the 2026-11-28 blocker row in docs/bug-log.md (Probe nightly) by Atlas, Nov 29, 2026.
+Status: Done. Merged to main (PR #39, Atlas). Marked Done by Atlas Dec 10, 2026.
 Phase: 1
 Tier: T2          Agent: Atlas
 Stories: all             Needs: T001 (merged)
