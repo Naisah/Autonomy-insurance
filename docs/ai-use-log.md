@@ -9,3 +9,4 @@
 | 2026-11-26 | Claude | docs/orca-bots.md, packages/contracts/openapi.yaml (draft) | Orca bot roles, models and automations; draft API contract for T014 | (pending) |
 | 2026-11-29 | Claude (Forge) | T020 register and login (PR #29) | Register and login in services/auth: argon2id hashing, weak-password rule, lockout, RS256 access tokens, 25 tests | Lens (agent); Security approve comment; merged by Naisah |
 | 2026-12-17 | Claude | T023 directory outbox (services/auth/src/modules/directory) | auth_events written in the user-change transaction, ordered delivery worker with retry, 14 tests | (pending) |
+| 2026-12-17 | Claude | T026 assignment and waiting queue, T027 PUT /me/availability | Assignment under one advisory lock, queue served oldest first on every trigger, 14 tests | (pending) |

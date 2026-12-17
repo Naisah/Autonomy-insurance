@@ -1,5 +1,6 @@
 import type { PrismaClient } from '@prisma/client';
 import { db } from '../../shared/db.js';
+import { lockAssignment, serveQueue } from '../assignment/assign.js';
 import { eventsForUpdate, writeUserEvent } from '../directory/outbox.js';
 import type { Role, StoredUser } from '../login/store.js';
 
@@ -31,8 +32,8 @@ export interface AccountPatch {
   reportsTo?: string | null;
   status?: 'Active' | 'Deactivated';
   maxClients?: number | null;
-  // Set with a role change to or from Agent.
-  availability?: 'Available' | null;
+  // Set with a role change to or from Agent, or by the agent (PUT /me/availability).
+  availability?: 'Available' | 'Away' | null;
 }
 
 export class DuplicateEmailError extends Error {}
@@ -107,6 +108,7 @@ function prismaStore(p: PrismaClient): AccountsStore {
     async create(a) {
       try {
         const u = await p.$transaction(async (tx) => {
+          if (a.role === 'Agent') await lockAssignment(tx);
           const created = await tx.user.create({
             data: {
               email: a.email,
@@ -120,7 +122,9 @@ function prismaStore(p: PrismaClient): AccountsStore {
             include,
           });
           await writeUserEvent(tx, 'user.created', created.id);
-          return created;
+          // A new agent takes waiting clients (spec 03 section 5.1).
+          if (a.role === 'Agent') await serveQueue(tx);
+          return tx.user.findUniqueOrThrow({ where: { id: created.id }, include });
         });
         return toAccount(u as unknown as Row);
       } catch (err) {
@@ -137,10 +141,20 @@ function prismaStore(p: PrismaClient): AccountsStore {
           if (patch.status !== undefined) data.status = patch.status;
           if (patch.maxClients !== undefined) data.maxClients = patch.maxClients;
           if (patch.availability !== undefined) data.availability = patch.availability;
+          // Changes that can free or add room re-run assignment (spec 03 section 5.1): an agent
+          // set Available, reactivated or given a higher limit, a role change, a client moved.
+          const requeue =
+            patch.status === 'Active' ||
+            patch.availability === 'Available' ||
+            patch.maxClients !== undefined ||
+            patch.role !== undefined ||
+            patch.reportsTo !== undefined;
+          if (requeue) await lockAssignment(tx);
           const exists = await tx.user.findUnique({ where: { id }, select: { id: true } });
           if (!exists) return null;
           await tx.user.update({ where: { id }, data });
           for (const type of eventsForUpdate(patch)) await writeUserEvent(tx, type, id);
+          if (requeue) await serveQueue(tx);
           const u = await tx.user.findUniqueOrThrow({ where: { id }, include });
           if (patch.status === 'Deactivated') {
             await tx.session.updateMany({ where: { userId: id, revokedAt: null }, data: { revokedAt: now } });
