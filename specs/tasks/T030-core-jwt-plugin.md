@@ -1,5 +1,5 @@
 # T030 core-api JWT plugin
-Status: In review (Forge, branch agent/T030-core-jwt-plugin)
+Status: Done. Merged to main (PR #49, Forge). Marked Done by Atlas Dec 10, 2026.
 Phase: 2
 Tier: T1          Agent: Forge
 Stories: X1, X2             Needs: T004, T021, T014

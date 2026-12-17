@@ -1,5 +1,5 @@
 # T020 Register and login
-Status: In review (Forge, branch agent/T020-register-login, PR #29).
+Status: Done. Merged to main (PR #29, Forge). Marked Done by Atlas Dec 10, 2026.
 Phase: 2
 Tier: T1          Agent: Forge
 Stories: A1             Needs: T010, T014

@@ -1,5 +1,5 @@
 # T022 Staff accounts, roles, must-change-password
-Status: In review
+Status: Done. Merged to main (PR #40, Forge). Marked Done by Atlas Dec 10, 2026.
 Phase: 2
 Tier: T2          Agent: Forge
 Stories: A4             Needs: T021
