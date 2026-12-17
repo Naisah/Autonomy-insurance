@@ -11,3 +11,4 @@
 | 2026-12-17 | Claude | T023 directory outbox (services/auth/src/modules/directory) | auth_events written in the user-change transaction, ordered delivery worker with retry, 14 tests | (pending) |
 | 2026-12-17 | Claude | T026 assignment and waiting queue, T027 PUT /me/availability | Assignment under one advisory lock, queue served oldest first on every trigger, 14 tests | (pending) |
 | 2026-12-17 | Claude | T031 directory projection (services/core-api/src/modules/directory) | Version-checked projection updates, waiting-client notifications, service-token-only route, 7 tests | (pending) |
+| 2026-12-17 | Claude | T032 access module and authorization matrix (services/core-api/src/access, test/matrix) | can()/allowRoles/assertCan, contract-generated role matrix, 10 tests | (pending) |
