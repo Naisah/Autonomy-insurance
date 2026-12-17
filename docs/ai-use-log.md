@@ -12,3 +12,4 @@
 | 2026-12-17 | Claude | T026 assignment and waiting queue, T027 PUT /me/availability | Assignment under one advisory lock, queue served oldest first on every trigger, 14 tests | (pending) |
 | 2026-12-17 | Claude | T031 directory projection (services/core-api/src/modules/directory) | Version-checked projection updates, waiting-client notifications, service-token-only route, 7 tests | (pending) |
 | 2026-12-17 | Claude | T032 access module and authorization matrix (services/core-api/src/access, test/matrix) | can()/allowRoles/assertCan, contract-generated role matrix, 10 tests | (pending) |
+| 2026-12-17 | Claude | T009 design tokens (apps/web/src/theme, packages/dart_shared/lib/theme, tailwind config) | One token source list for web and Flutter with a drift test; Flutter not compiled here | (pending) |
