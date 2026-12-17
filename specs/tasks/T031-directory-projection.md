@@ -1,5 +1,5 @@
 # T031 Directory projection and /internal/directory-events
-Status: Ready. Specs 00 to 07 Approved Nov 26, 2026 (PR #2). Start only when PR #2 and every task in Needs are merged to main.
+Status: Done (PR pending review). Built by Claude Dec 17, 2026.
 Phase: 2
 Tier: T1          Agent: Forge
 Stories: A2             Needs: T011, T023
@@ -18,9 +18,12 @@ Steps:
 2. Apply events by per-user version.
 3. Handle deactivation, `agent.availability` and `client.waiting`.
 Done when:
-- [ ] Out-of-order versions are ignored.
-- [ ] Deactivation is visible in the projection.
-- [ ] `agent.availability` and `client.waiting` events are applied.
-- [ ] A user token is rejected.
+- [x] Out-of-order versions are ignored.
+- [x] Deactivation is visible in the projection.
+- [x] `agent.availability` and `client.waiting` events are applied.
+- [x] A user token is rejected.
 Questions: (agent writes here, sets Status to Blocked and stops if the spec is silent)
-Handoff: (agent fills in: what changed, how to run checks, what is left)
+Handoff:
+- Changed: new `services/core-api/src/modules/directory/` only. `routes.ts`: `POST /internal/directory-events` registers the auth plugin and uses `authenticateService('directory:write')`, so user tokens get 401 and other scopes 403. Body is validated with zod (contract DirectoryEvent, max 100). `store.ts`: each event in its own transaction under a per-user advisory lock; an event at or below the stored version is ignored; first sight creates the row, later events update the snapshot fields; `user.deactivated` forces status Deactivated; `client.waiting` creates one `NoAgentAvailable` notification for the Admin and every Active Manager (body has no names).
+- Checks: Postgres up, then in services/core-api `npx prisma generate` and `npm test`. The suite uses its own `autonomy_core_directory_test` database and skips without Postgres.
+- Left: `ClientAssigned` notifications for agents are optional in spec 04 and not built. Seed data still inserts directory rows directly (T013).
