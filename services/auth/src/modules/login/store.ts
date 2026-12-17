@@ -1,5 +1,6 @@
 import type { PrismaClient } from '@prisma/client';
 import { db } from '../../shared/db.js';
+import { writeUserEvent } from '../directory/outbox.js';
 
 export type Role = 'Client' | 'Agent' | 'Manager' | 'Admin';
 
@@ -128,6 +129,8 @@ function prismaStore(p: PrismaClient): AuthStore {
             },
             select: { id: true },
           });
+          await writeUserEvent(tx, 'user.created', user.id);
+          if (!agentId) await writeUserEvent(tx, 'client.waiting', user.id);
           return { user: toStored(user as unknown as UserRow), sid: session.id };
         });
       } catch (err) {

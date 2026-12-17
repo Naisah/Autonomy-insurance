@@ -1,5 +1,6 @@
 import type { PrismaClient } from '@prisma/client';
 import { db } from '../../shared/db.js';
+import { eventsForUpdate, writeUserEvent } from '../directory/outbox.js';
 import type { Role, StoredUser } from '../login/store.js';
 
 // A user as the accounts module sees it: the login view plus the agent's client count.
@@ -105,17 +106,21 @@ function prismaStore(p: PrismaClient): AccountsStore {
     },
     async create(a) {
       try {
-        const u = await p.user.create({
-          data: {
-            email: a.email,
-            passwordHash: a.passwordHash,
-            fullName: a.fullName,
-            role: a.role,
-            reportsTo: a.reportsTo,
-            mustChangePassword: true,
-            ...(a.role === 'Agent' ? { availability: 'Available' as const, maxClients: a.maxClients } : {}),
-          },
-          include,
+        const u = await p.$transaction(async (tx) => {
+          const created = await tx.user.create({
+            data: {
+              email: a.email,
+              passwordHash: a.passwordHash,
+              fullName: a.fullName,
+              role: a.role,
+              reportsTo: a.reportsTo,
+              mustChangePassword: true,
+              ...(a.role === 'Agent' ? { availability: 'Available' as const, maxClients: a.maxClients } : {}),
+            },
+            include,
+          });
+          await writeUserEvent(tx, 'user.created', created.id);
+          return created;
         });
         return toAccount(u as unknown as Row);
       } catch (err) {
@@ -134,7 +139,9 @@ function prismaStore(p: PrismaClient): AccountsStore {
           if (patch.availability !== undefined) data.availability = patch.availability;
           const exists = await tx.user.findUnique({ where: { id }, select: { id: true } });
           if (!exists) return null;
-          const u = await tx.user.update({ where: { id }, data, include });
+          await tx.user.update({ where: { id }, data });
+          for (const type of eventsForUpdate(patch)) await writeUserEvent(tx, type, id);
+          const u = await tx.user.findUniqueOrThrow({ where: { id }, include });
           if (patch.status === 'Deactivated') {
             await tx.session.updateMany({ where: { userId: id, revokedAt: null }, data: { revokedAt: now } });
             await tx.refreshToken.updateMany({ where: { session: { userId: id }, usedAt: null }, data: { usedAt: now } });
