@@ -16,3 +16,4 @@
 | 2026-12-17 | Claude | T060 web shell (apps/web/src/app, src/shared, e2e/shell.spec.ts) | Guarded routes per role, refresh-once API client, 403/expired/toast/skeleton states, 17 unit and 5 Playwright tests | (pending) |
 | 2026-12-17 | Claude | T061 web landing, login, register (apps/web/src/features/landing, auth) | Screens from Stitch with lockout countdown, weak-password hint, 409 and change-password flow, 9 tests | (pending) |
 | 2026-12-17 | Claude | T080 dart_shared client, tokens, premium | swagger_parser Dio client from the contract, Dart premium passing all T002 vectors, 29 Flutter tests | (pending) |
+| 2026-12-17 | Claude | T081 mobile shell (apps/mobile/lib/app, lib/shared) | Secure token storage, refresh-once session, role tabs, expired and 403 states, 6 widget tests | (pending) |

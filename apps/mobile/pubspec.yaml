@@ -32,6 +32,8 @@ dependencies:
     sdk: flutter
   dart_shared:
     path: ../../packages/dart_shared
+  flutter_secure_storage: ^11.2.0
+  dio: ^5.11.1
 
 dev_dependencies:
   flutter_test:
