@@ -18,3 +18,4 @@
 | 2026-12-17 | Claude | T080 dart_shared client, tokens, premium | swagger_parser Dio client from the contract, Dart premium passing all T002 vectors, 29 Flutter tests | (pending) |
 | 2026-12-17 | Claude | T081 mobile shell (apps/mobile/lib/app, lib/shared) | Secure token storage, refresh-once session, role tabs, expired and 403 states, 6 widget tests | (pending) |
 | 2026-12-17 | Claude | T083 mobile sign-in and register (apps/mobile/lib/features/auth) | Screens from Stitch with generic error, lockout countdown, weak-password hint, 8 widget tests | (pending) |
+| 2026-12-17 | Claude | T013 seed data (services/*/prisma/seed.ts, docs/seed-readme.md) | Demo data for every role and state with self-checks, same ids across three databases | (pending) |
