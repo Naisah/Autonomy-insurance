@@ -101,6 +101,6 @@ describe('states', () => {
         <RouteView />
       </SessionProvider>,
     );
-    expect(await screen.findByRole('heading', { name: 'Autonomy Insurance' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: /real person/ })).toBeInTheDocument();
   });
 });

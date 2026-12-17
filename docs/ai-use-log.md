@@ -14,3 +14,4 @@
 | 2026-12-17 | Claude | T032 access module and authorization matrix (services/core-api/src/access, test/matrix) | can()/allowRoles/assertCan, contract-generated role matrix, 10 tests | (pending) |
 | 2026-12-17 | Claude | T009 design tokens (apps/web/src/theme, packages/dart_shared/lib/theme, tailwind config) | One token source list for web and Flutter with a drift test; Flutter not compiled here | (pending) |
 | 2026-12-17 | Claude | T060 web shell (apps/web/src/app, src/shared, e2e/shell.spec.ts) | Guarded routes per role, refresh-once API client, 403/expired/toast/skeleton states, 17 unit and 5 Playwright tests | (pending) |
+| 2026-12-17 | Claude | T061 web landing, login, register (apps/web/src/features/landing, auth) | Screens from Stitch with lockout countdown, weak-password hint, 409 and change-password flow, 9 tests | (pending) |
