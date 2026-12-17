@@ -8,3 +8,10 @@
 | 2026-11-26 | Claude | docs/build-phases.md, docs/implementation-plan.md | Phase plan and spec-driven implementation plan with planning gaps and questions | (pending) |
 | 2026-11-26 | Claude | docs/orca-bots.md, packages/contracts/openapi.yaml (draft) | Orca bot roles, models and automations; draft API contract for T014 | (pending) |
 | 2026-11-29 | Claude (Forge) | T020 register and login (PR #29) | Register and login in services/auth: argon2id hashing, weak-password rule, lockout, RS256 access tokens, 25 tests | Lens (agent); Security approve comment; merged by Naisah |
+| 2026-12-17 | Claude | T023 directory outbox (services/auth/src/modules/directory) | auth_events written in the user-change transaction, ordered delivery worker with retry, 14 tests | (pending) |
+| 2026-12-17 | Claude | T026 assignment and waiting queue, T027 PUT /me/availability | Assignment under one advisory lock, queue served oldest first on every trigger, 14 tests | (pending) |
+| 2026-12-17 | Claude | T031 directory projection (services/core-api/src/modules/directory) | Version-checked projection updates, waiting-client notifications, service-token-only route, 7 tests | (pending) |
+| 2026-12-17 | Claude | T032 access module and authorization matrix (services/core-api/src/access, test/matrix) | can()/allowRoles/assertCan, contract-generated role matrix, 10 tests | (pending) |
+| 2026-12-17 | Claude | T009 design tokens (apps/web/src/theme, packages/dart_shared/lib/theme, tailwind config) | One token source list for web and Flutter with a drift test; Flutter not compiled here | (pending) |
+| 2026-12-17 | Claude | T060 web shell (apps/web/src/app, src/shared, e2e/shell.spec.ts) | Guarded routes per role, refresh-once API client, 403/expired/toast/skeleton states, 17 unit and 5 Playwright tests | (pending) |
+| 2026-12-17 | Claude | T061 web landing, login, register (apps/web/src/features/landing, auth) | Screens from Stitch with lockout countdown, weak-password hint, 409 and change-password flow, 9 tests | (pending) |

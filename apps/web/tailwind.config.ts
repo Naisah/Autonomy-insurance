@@ -1,7 +1,8 @@
 import type { Config } from 'tailwindcss';
+import { tailwindTheme } from './src/theme/tokens';
 
 export default {
   content: ['./index.html', './src/**/*.{ts,tsx}'],
-  theme: { extend: {} },
+  theme: { extend: tailwindTheme },
   plugins: [],
 } satisfies Config;

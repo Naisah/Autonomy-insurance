@@ -1,0 +1,111 @@
+import type { Prisma, PrismaClient } from '@prisma/client';
+import { db } from '../../db.js';
+
+// Directory projection (T031, spec 03 section 3.1, spec 04 directory_users, decision A2).
+// auth is the single writer of identity, role, reports_to, availability and limits; core-api
+// keeps this read copy and changes it only from auth's directory events.
+
+export interface DirectoryEventIn {
+  type: 'user.created' | 'user.updated' | 'user.deactivated' | 'user.reassigned' | 'agent.availability' | 'client.waiting';
+  userId: string;
+  version: number;
+  occurredAt: string;
+  user?: {
+    fullName?: string;
+    role?: 'Admin' | 'Manager' | 'Agent' | 'Client';
+    reportsTo?: string | null;
+    status?: 'Active' | 'Deactivated';
+    availability?: 'Available' | 'Away' | null;
+    maxClients?: number | null;
+  };
+}
+
+export type ApplyResult = 'applied' | 'ignored';
+
+export interface DirectoryStore {
+  // Applies events in the given order. An event whose version is not above the stored one for
+  // that user is ignored (duplicate or out of order).
+  apply(events: DirectoryEventIn[], now: Date): Promise<ApplyResult[]>;
+}
+
+let override: DirectoryStore | undefined;
+export function setDirectoryStore(s: DirectoryStore | undefined): void {
+  override = s;
+}
+
+type Tx = Prisma.TransactionClient;
+
+const WAITING_BODY = 'A new client is waiting for an agent. No agent is available or has room.';
+
+async function applyOne(tx: Tx, e: DirectoryEventIn, now: Date): Promise<ApplyResult> {
+  // Row lock (or, for a new user, a per-user advisory lock) so two deliveries of the same
+  // user's events cannot both pass the version check.
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${e.userId}, 31))`;
+  const cur = await tx.directoryUser.findUnique({ where: { userId: e.userId }, select: { version: true } });
+  if (cur && cur.version >= e.version) return 'ignored';
+
+  const u = e.user ?? {};
+  const fields = {
+    ...(u.fullName !== undefined ? { fullName: u.fullName } : {}),
+    ...(u.role !== undefined ? { role: u.role } : {}),
+    ...(u.reportsTo !== undefined ? { reportsTo: u.reportsTo } : {}),
+    ...(u.status !== undefined ? { status: u.status } : {}),
+    ...(u.availability !== undefined ? { availability: u.availability } : {}),
+    ...(u.maxClients !== undefined ? { maxClients: u.maxClients } : {}),
+  };
+  if (e.type === 'user.deactivated') Object.assign(fields, { status: 'Deactivated' as const });
+
+  if (cur) {
+    await tx.directoryUser.update({ where: { userId: e.userId }, data: { ...fields, version: e.version, syncedAt: now } });
+  } else {
+    // A first sight needs the full snapshot; without a name and role there is nothing to store.
+    if (u.fullName === undefined || u.role === undefined) return 'ignored';
+    await tx.directoryUser.create({
+      data: {
+        userId: e.userId,
+        fullName: u.fullName,
+        role: u.role,
+        reportsTo: u.reportsTo ?? null,
+        status: fields.status ?? 'Active',
+        availability: u.availability ?? null,
+        maxClients: u.maxClients ?? null,
+        version: e.version,
+        syncedAt: now,
+      },
+    });
+  }
+
+  // Spec 03 section 5.1: a waiting client notifies the Admin and every Manager (in-app only).
+  if (e.type === 'client.waiting') {
+    const recipients = await tx.directoryUser.findMany({
+      where: { role: { in: ['Admin', 'Manager'] }, status: 'Active' },
+      select: { userId: true },
+    });
+    if (recipients.length > 0) {
+      await tx.notification.createMany({
+        data: recipients.map((r) => ({
+          recipientUserId: r.userId,
+          type: 'NoAgentAvailable' as const,
+          body: WAITING_BODY,
+          relatedUserId: e.userId,
+        })),
+      });
+    }
+  }
+  return 'applied';
+}
+
+function prismaStore(p: PrismaClient): DirectoryStore {
+  return {
+    async apply(events, now) {
+      const out: ApplyResult[] = [];
+      for (const e of events) out.push(await p.$transaction((tx) => applyOne(tx, e, now)));
+      return out;
+    },
+  };
+}
+
+export async function getDirectoryStore(): Promise<DirectoryStore> {
+  if (override) return override;
+  return prismaStore((await db()) as unknown as PrismaClient);
+}
