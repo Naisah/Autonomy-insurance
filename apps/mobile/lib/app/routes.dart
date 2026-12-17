@@ -1,6 +1,9 @@
 import 'package:flutter/widgets.dart';
 
+import '../features/auth/auth_api.dart';
+import '../features/auth/sign_in_screen.dart';
 import '../shared/session.dart';
+import 'app_config.dart';
 import '../shared/states.dart';
 
 /// Where features plug into the shell. Each feature adds one line here.
@@ -11,7 +14,7 @@ class MobileRoutes {
 
   /// The sign-in screen (T083 registers its screen here).
   static Widget Function(BuildContext, SessionController) signInBuilder =
-      (context, session) => const StateView(title: 'Sign in', message: 'The sign-in screen is not built yet.');
+      (context, session) => SignInScreen(session: session, api: HttpAuthApi(AppConfig.authBaseUrl));
 
   static Widget signIn(BuildContext context, SessionController session) => signInBuilder(context, session);
 
