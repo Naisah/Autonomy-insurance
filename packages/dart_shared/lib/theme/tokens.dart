@@ -1,4 +1,4 @@
-// Design tokens for the Flutter apps (T009). Same values as apps/web/src/theme/tokens.json;
+// Design tokens for the Flutter apps (T009). Same values as apps/web/src/theme/design-tokens.json;
 // apps/web/src/theme/tokens.test.ts fails if the two drift apart. Do not add colors here
 // that are not in the source list (AGENTS.md: no invented colors or fonts).
 

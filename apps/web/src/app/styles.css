@@ -6,3 +6,7 @@
   outline: 2px solid currentColor;
   outline-offset: 2px;
 }
+
+body {
+  @apply bg-surface font-body text-on-surface;
+}

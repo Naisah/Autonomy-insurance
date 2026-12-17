@@ -1,6 +1,6 @@
-// Web design tokens (T009). Source list: ./tokens.json (copied from the Stitch exports'
+// Web design tokens (T009). Source list: ./design-tokens.json (copied from the Stitch exports'
 // Tailwind config, design/README.md). tailwind.config.ts registers `tailwindTheme`.
-import tokens from './tokens.json';
+import tokens from './design-tokens.json';
 
 type FontSize = { size: number; lineHeight: number; letterSpacing: number; weight: number };
 

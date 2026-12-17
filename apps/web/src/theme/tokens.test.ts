@@ -1,9 +1,9 @@
-// T009: web and Flutter tokens both match the one source list (tokens.json), and no color
+// T009: web and Flutter tokens both match the one source list (design-tokens.json), and no color
 // literal appears outside the theme folders.
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import tokens from './tokens.json';
+import tokens from './design-tokens.json';
 import { tailwindTheme } from './tokens';
 
 const repo = path.resolve(__dirname, '../../../..');
