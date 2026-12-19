@@ -5,6 +5,8 @@ import { db } from '../../db.js';
 import { AppError } from '../../errors.js';
 import authPlugin, { type AuthPluginOptions } from '../../plugins/auth/index.js';
 import { ensureConversation, listConversations, unreadCount } from '../chat/service.js';
+import { toEstimateDto } from '../estimates/service.js';
+import { effectsFor, statusOn, toPolicyClient } from '../policies/service.js';
 
 // GET /dashboard (T039, decision C2): one route, one shape per role. Counts match the lists the
 // same role can open. Staff shapes never carry a reward field; the Admin shape carries chat
@@ -30,6 +32,27 @@ async function unreadNotifications(p: PrismaClient, userId: string): Promise<num
   return p.notification.count({ where: { recipientUserId: userId, readAt: null } });
 }
 
+/** Policies with the next premium and reward note, and the latest estimates not yet approved. */
+async function clientWork(p: PrismaClient, clientUserId: string) {
+  const fx = await effectsFor(p, clientUserId);
+  const [rows, estimates] = await Promise.all([
+    p.policy.findMany({ where: { clientUserId }, orderBy: { createdAt: 'asc' } }),
+    p.estimate.findMany({ where: { clientUserId, status: { not: 'Approved' } }, orderBy: { updatedAt: 'desc' }, take: 3, include: { policy: { select: { id: true } } } }),
+  ]);
+  const policies = await Promise.all(rows.map((r) => toPolicyClient(p, r, fx)));
+  const next = policies
+    .map((x) => x.nextPayment)
+    .filter((x): x is NonNullable<typeof x> => x !== null)
+    .sort((a, b) => a.effectiveDueDate.localeCompare(b.effectiveDueDate))[0];
+  return {
+    policies,
+    nextPayment: next ?? null,
+    draftEstimates: estimates.map(toEstimateDto),
+    rewardStatus: rows.length ? statusOn(fx.history, fx.today) : null,
+    rewardNote: policies.find((x) => x.rewardNote)?.rewardNote ?? null,
+  };
+}
+
 async function clientDashboard(me: Actor) {
   const p = await prisma();
   const conv = await ensureConversation(me.userId);
@@ -41,14 +64,9 @@ async function clientDashboard(me: Actor) {
     agentStatus: agent ? ('Assigned' as const) : ('Waiting' as const),
     agent: agent ? { id: agent.userId, fullName: agent.fullName, availability: agent.availability ?? 'Away' } : null,
     unreadMessages: await unreadCount(conv.id, me.userId),
-    // Filled by their own modules' client serializers: policies T038, estimates T036, claims T040,
-    // reward status and note T044 (Phase 4, 6 and 7).
-    policies: [],
-    nextPayment: null,
-    draftEstimates: [],
+    // Policies (T038) and estimates (T036) use their modules' client mappers; claims come with T040.
+    ...(await clientWork(p, me.userId)),
     openClaims: [],
-    rewardStatus: null,
-    rewardNote: null,
   };
 }
 

@@ -12,3 +12,12 @@
 | T084 mobile client dashboard (Phase 3 mobile PR) | Claude | 0 | none | not recorded | (pending) |
 | T085a mobile client chat (Phase 3 mobile PR) | Claude | 0 | none | not recorded | (pending) |
 | T090a mobile agent home (Phase 3 mobile PR) | Claude | 0 | none | not recorded | (pending) |
+| T036 estimates (Phase 4 PR) | Claude | 0 | none | not recorded | (pending) |
+| T037 estimate review (Phase 4 PR) | Claude | 0 | none | not recorded | (pending) |
+| T038 policies (Phase 4 PR) | Claude | 0 | none | not recorded | (pending) |
+| T065 web client estimate (Phase 4 PR) | Claude | 0 | none | not recorded | (pending) |
+| T066 web client policy (Phase 4 PR) | Claude | 0 | none | not recorded | (pending) |
+| T069 web agent estimates (Phase 4 PR) | Claude | 0 | none | not recorded | (pending) |
+| T086 mobile estimate (Phase 4 PR) | Claude | 0 | none | not recorded | (pending) |
+| T087 mobile policy (Phase 4 PR) | Claude | 0 | none | not recorded | (pending) |
+| T090b mobile agent estimates (Phase 4 PR) | Claude | 0 | none | not recorded | (pending) |
