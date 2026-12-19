@@ -31,4 +31,5 @@ Handoff:
 - Widened (Claude): `src/plugins/socket.ts` now allows the CORS_ORIGIN origin (the web app runs on another port in dev; it was `origin: false`). `test/app.test.ts` builds its socket check with the fixture modules, since the real app now refuses connections without a token.
 - Failures answer through the ack callback as `{ ok: false, code }` (VALIDATION, NOT_FOUND, FORBIDDEN, NO_AGENT_ASSIGNED). The sender also gets its own `message:new` because it is in the room; clients match it by id.
 - Checks: in services/core-api `npx vitest run` (62 tests) and `npx tsc --noEmit -p .`.
+- Widened (Claude): `src/modules/_cors/routes.ts`, a root onRequest hook for exact-origin CORS with credentials. The auth plugin set CORS only inside each module, so a browser preflight (OPTIONS, which has no route) got a 404 without CORS headers and the web app could not call core-api at all. Found by the T063 live browser test. 2 tests in `test/app-cors.test.ts`.
 - Left: escalation events are T035.

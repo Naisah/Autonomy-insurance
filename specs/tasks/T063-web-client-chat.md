@@ -19,7 +19,7 @@ Steps:
 4. Composer: 1 to 2,000 characters, empty cannot send; optimistic message with `clientMessageId`; queue while offline, "Reconnecting" banner, resend with the same id.
 5. Waiting client: input disabled with "You're waiting for an agent".
 Done when:
-- [ ] Playwright: two browsers (client and agent) exchange messages live (waits for T013 seed data; see Handoff).
+- [x] Playwright: two browsers (client and agent) exchange messages live.
 - [x] Unit test: a resend after reconnect uses the same `clientMessageId`.
 - [x] Waiting state disables the input.
 - [x] `npm test` and `npm run build` pass.
@@ -28,4 +28,5 @@ Handoff:
 - Changed: `apps/web/src/features/chat-core/` (socket.ts: one Socket.IO connection per page with the current access token, one refresh on an UNAUTHORIZED handshake, a test factory; useChat.ts: history 30 per page with the before cursor, live `message:new`, optimistic send keyed by `clientMessageId`, an in-order offline queue resent with the same id after reconnect or a lost ack, read position, `access_revoked`; ChatView.tsx: message list with Load older and scroll-up paging, composer with the 2,000 limit and counter, Enter to send, reconnecting banner, disabled reason). `apps/web/src/features/client-chat/` (route `/client/chat`, Agent tab and a disabled AI tab until T064, waiting state). 10 unit tests with a fake socket.
 - New dependency: `socket.io-client` in apps/web, the chat transport the contract names.
 - Checks: in apps/web `npx vitest run` (41 tests), `npx tsc -b`, `npx vite build`. The server side of the live exchange (under 2 s, one message after a resend) is covered by T034's tests on a real socket server.
-- Left: the Playwright two-browser check needs seeded users and the running services (T013 seed data is not merged yet), so it is not written. Attachments come in T063b, the AI tab in T064.
+- Playwright: `e2e/client-chat.spec.ts` runs the real core-api (REST and Socket.IO) on Postgres in database autonomy_core_e2e, with directory rows inserted directly and auth replaced by page.route plus a local JWKS server. A client and an agent in two browser contexts exchange messages, each arriving within 2 seconds, and a reload shows each message once. Needs `docker compose up -d postgres` and port 4002 free; skips without Postgres. Run with `npx playwright test` in apps/web (6 tests).
+- Left: attachments come in T063b, the AI tab in T064.

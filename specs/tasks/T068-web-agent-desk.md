@@ -1,5 +1,5 @@
 # T068 Web agent desk part 1: clients, chat panel, unread, search, availability
-Status: Ready. Written by Claude Dec 19, 2026 from specs/07 and docs/build-phases.md Phase 3. Start only when every task in Needs is merged to main.
+Status: Done (PR pending review). Built by Claude Dec 19, 2026.
 Phase: 3
 Tier: T2          Agent: Pixel
 Stories: B2, F1, A4             Needs: T060, T034, T027, T039
@@ -16,7 +16,10 @@ Steps:
 4. Available/Away toggle with `PUT /me/availability` and a toast.
 5. No reward element anywhere.
 Done when:
-- [ ] Unit tests: counts match the list; search filters; toggle calls the route.
-- [ ] `npm test` and `npm run build` pass.
+- [x] Unit tests: counts match the list; search filters; toggle calls the route.
+- [x] `npm test` and `npm run build` pass.
 Questions: (agent writes here, sets Status to Blocked and stops if the spec is silent)
-Handoff: (agent fills in: what changed, how to run checks, what is left)
+Handoff:
+- Changed: `apps/web/src/features/agent-clients/` (route `/agent`; AgentDeskPage with counts from `GET /dashboard` (assigned clients, open chats, pending estimates), the client list from `GET /conversations` with last message, time and unread badge, search by name, unread-only filter, the chat panel from chat-core, live unread and last-message updates over the socket, unread cleared on open, and the Available/Away switch with `PUT /me/availability` and a toast; 6 unit tests, including one that the page shows no reward text).
+- Checks: in apps/web `npx vitest run` (47 tests), `npx tsc -b`, `npx vite build`, and `npx playwright test` (the live chat test opens this page as the agent).
+- Left: pending estimates list and actions are T069; escalate is T035 and the agent side of B4.
