@@ -1,0 +1,188 @@
+import 'package:dart_shared/theme/theme.dart';
+import 'package:flutter/material.dart';
+
+import '../../shared/core_api.dart';
+import '../../shared/states.dart';
+
+/// mobile/agent-claims (story D3): agent reviews and decides client claims.
+/// Never displays reward fields or payoutDueDate.
+
+class AgentClaimRow {
+  const AgentClaimRow({
+    required this.id,
+    required this.claimNumber,
+    required this.clientName,
+    required this.policyNumber,
+    required this.claimType,
+    required this.amountRequested,
+    required this.description,
+    required this.status,
+  });
+
+  factory AgentClaimRow.fromJson(Map<String, Object?> j) => AgentClaimRow(
+        id: j['id'] as String,
+        claimNumber: j['claimNumber'] as String,
+        clientName: ((j['client'] as Map)['fullName'] as String?) ?? 'Client',
+        policyNumber: j['policyNumber'] as String,
+        claimType: j['claimType'] as String,
+        amountRequested: j['amountRequested'] as String,
+        description: j['description'] as String,
+        status: j['status'] as String,
+      );
+
+  final String id;
+  final String claimNumber;
+  final String clientName;
+  final String policyNumber;
+  final String claimType;
+  final String amountRequested;
+  final String description;
+  final String status;
+}
+
+abstract interface class AgentClaimsApi {
+  Future<List<AgentClaimRow>> list();
+  Future<AgentClaimRow> decide(String id, {required String action, double? amountApproved, String? note});
+}
+
+class HttpAgentClaimsApi implements AgentClaimsApi {
+  HttpAgentClaimsApi(this.core);
+  final CoreApi core;
+
+  @override
+  Future<List<AgentClaimRow>> list() => core.run((dio, o) async {
+        final res = await dio.get<Map<String, Object?>>('/agent/claims', options: o);
+        return [for (final j in res.data!['items'] as List) AgentClaimRow.fromJson(j as Map<String, Object?>)];
+      });
+
+  @override
+  Future<AgentClaimRow> decide(String id, {required String action, double? amountApproved, String? note}) =>
+      core.run((dio, o) async {
+        final res = await dio.post<Map<String, Object?>>(
+          '/agent/claims/$id/decision',
+          data: {
+            'action': action,
+            if (amountApproved != null) 'amountApproved': amountApproved,
+            if (note != null && note.isNotEmpty) 'note': note,
+          },
+          options: o,
+        );
+        return AgentClaimRow.fromJson(res.data!);
+      });
+}
+
+class AgentClaimsScreen extends StatefulWidget {
+  const AgentClaimsScreen({super.key, required this.api});
+  final AgentClaimsApi api;
+
+  @override
+  State<AgentClaimsScreen> createState() => _AgentClaimsScreenState();
+}
+
+class _AgentClaimsScreenState extends State<AgentClaimsScreen> {
+  List<AgentClaimRow>? _items;
+  AgentClaimRow? _selected;
+  bool _failed = false;
+  final _note = TextEditingController();
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  @override
+  void dispose() {
+    _note.dispose();
+    super.dispose();
+  }
+
+  Future<void> _load() async {
+    setState(() => _failed = false);
+    try {
+      final rows = await widget.api.list();
+      if (mounted) setState(() => _items = rows);
+    } catch (_) {
+      if (mounted) setState(() => _failed = true);
+    }
+  }
+
+  Future<void> _decide(AgentClaimRow c, String action) async {
+    final note = _note.text.trim();
+    if ((action == 'RequestInfo' || action == 'Reject') && note.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('A note is required.')));
+      return;
+    }
+    final updated = await widget.api.decide(
+      c.id,
+      action: action,
+      amountApproved: action == 'Approve' ? double.tryParse(c.amountRequested) : null,
+      note: note.isEmpty ? null : note,
+    );
+    if (!mounted) return;
+    _note.clear();
+    setState(() => _selected = updated);
+    await _load();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_failed) {
+      return StateView(title: 'Something went wrong', message: 'Could not load claims.', actionLabel: 'Try again', onAction: _load);
+    }
+    final items = _items;
+    if (items == null) return const Center(child: CircularProgressIndicator());
+    if (items.isEmpty) return const StateView(title: 'No claims', message: 'Submitted client claims will appear here.');
+
+    return ListView(
+      padding: const EdgeInsets.all(AppSpacing.gutterMd),
+      children: [
+        for (final c in items)
+          Card(
+            child: ListTile(
+              title: Text('${c.claimNumber} · ${c.clientName}'),
+              subtitle: Text('${c.claimType} · ₱${c.amountRequested} · ${c.status}'),
+              onTap: () => setState(() => _selected = c),
+            ),
+          ),
+        if (_selected != null) ...[
+          const SizedBox(height: AppSpacing.gutterMd),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(AppSpacing.gutterMd),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('${_selected!.claimNumber} (${_selected!.status})', style: AppText.titleMd),
+                  const SizedBox(height: AppSpacing.gutterXs),
+                  Text(_selected!.description, style: AppText.bodyMd),
+                  const SizedBox(height: AppSpacing.gutterSm),
+                  TextField(
+                    key: const Key('agent-claim-note'),
+                    controller: _note,
+                    decoration: const InputDecoration(labelText: 'Note (required for Request info / Reject)', border: OutlineInputBorder()),
+                  ),
+                  const SizedBox(height: AppSpacing.gutterSm),
+                  Wrap(
+                    spacing: AppSpacing.gutterSm,
+                    children: [
+                      if (_selected!.status == 'Submitted')
+                        OutlinedButton(onPressed: () => _decide(_selected!, 'StartReview'), child: const Text('Start review')),
+                      if (_selected!.status == 'Submitted' || _selected!.status == 'UnderReview') ...[
+                        FilledButton(onPressed: () => _decide(_selected!, 'Approve'), child: const Text('Approve')),
+                        OutlinedButton(onPressed: () => _decide(_selected!, 'RequestInfo'), child: const Text('Request info')),
+                        OutlinedButton(onPressed: () => _decide(_selected!, 'Reject'), child: const Text('Reject')),
+                      ],
+                      if (_selected!.status == 'Approved')
+                        FilledButton(onPressed: () => _decide(_selected!, 'MarkPaid'), child: const Text('Mark paid')),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+}

@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { api, ApiError } from '../../shared/api/client';
 import { navigate } from '../../shared/navigation';
 import { useSession, type SessionUser } from '../../shared/session/SessionContext';
-import { ROLE_HOME } from '../../shared/session/roles';
+import { ROLE_HOME, roleForPath } from '../../shared/session/roles';
 import { Link } from '../../shared/ui/Link';
 import { AuthLayout } from './AuthLayout';
 import { Field, FormAlert, SubmitButton } from './fields';
@@ -38,7 +38,11 @@ export default function LoginPage() {
         user: SessionUser;
       };
       signIn(result);
-      const home = result.user.mustChangePassword ? '/change-password' : nextPath(window.location.search, ROLE_HOME[result.user.role]);
+      const roleHome = ROLE_HOME[result.user.role];
+      const candidate = nextPath(window.location.search, roleHome);
+      const targetOwner = roleForPath(candidate);
+      const safeNext = targetOwner && targetOwner !== result.user.role ? roleHome : candidate;
+      const home = result.user.mustChangePassword ? '/change-password' : safeNext;
       navigate(home, { replace: true });
     } catch (err) {
       if (err instanceof ApiError && err.code === 'ACCOUNT_BLOCKED') {

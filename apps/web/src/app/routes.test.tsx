@@ -103,4 +103,12 @@ describe('states', () => {
     );
     expect(await screen.findByRole('heading', { level: 1, name: /real person/ })).toBeInTheDocument();
   });
+
+  it('redirects staff with mustChangePassword to /change-password', () => {
+    const out = decide('/agent', {
+      status: 'signed-in',
+      user: { id: 'a1', email: 'a@test.local', fullName: 'Agent', role: 'Agent', status: 'Active', mustChangePassword: true },
+    });
+    expect(out).toEqual({ kind: 'redirect', to: '/change-password' });
+  });
 });

@@ -32,6 +32,9 @@ export function decide(path: string, session: SessionState, list?: FeatureRoute[
   if (session.status === 'expired') return route ? { kind: 'render', route } : { kind: 'loading' };
 
   const me = session.user.role;
+  if (session.user.mustChangePassword && path !== '/change-password') {
+    return { kind: 'redirect', to: '/change-password' };
+  }
   if (!roles.includes(me)) return { kind: 'forbidden', home: ROLE_HOME[me] };
   if (route) return { kind: 'render', route };
   // A nav page whose feature is not built yet.

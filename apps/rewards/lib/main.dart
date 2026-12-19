@@ -1,6 +1,7 @@
 import 'package:dart_shared/theme/theme.dart';
 import 'package:flutter/material.dart';
 
+import 'features/auth/pkce.dart';
 import 'features/auth/rewards_session.dart';
 import 'features/auth/sign_in_screen.dart';
 import 'features/home/rewards_home_screen.dart';
@@ -54,7 +55,10 @@ class _AutonomyRewardsAppState extends State<AutonomyRewardsApp> with WidgetsBin
         builder: (context, _) {
           switch (_session.state) {
             case RewardsAuthState.signedOut:
-              return RewardsSignInScreen(session: _session);
+              return RewardsSignInScreen(
+                session: _session,
+                onStartSso: () => _openSsoDialog(context),
+              );
             case RewardsAuthState.nonClient:
               return ClientOnlyScreen(onBack: _session.signOutLocally);
             case RewardsAuthState.signedIn:
@@ -83,5 +87,34 @@ class _AutonomyRewardsAppState extends State<AutonomyRewardsApp> with WidgetsBin
         },
       ),
     );
+  }
+
+  Future<void> _openSsoDialog(BuildContext context) async {
+    final codeCtrl = TextEditingController();
+    final verifier = generateCodeVerifier();
+    final challenge = codeChallengeS256(verifier);
+    final code = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('SSO Sign-In'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('PKCE Challenge: ${challenge.substring(0, 12)}…', style: AppText.bodySm),
+            const SizedBox(height: AppSpacing.gutterSm),
+            TextField(controller: codeCtrl, decoration: const InputDecoration(labelText: 'SSO authorization code')),
+          ],
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(ctx).pop(), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.of(ctx).pop(codeCtrl.text.trim()), child: const Text('Continue')),
+        ],
+      ),
+    );
+    codeCtrl.dispose();
+    if (code != null && code.isNotEmpty) {
+      await _session.completeSso(code: code, codeVerifier: verifier);
+    }
   }
 }
