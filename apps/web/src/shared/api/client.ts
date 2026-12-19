@@ -1,0 +1,138 @@
+// API client for auth and core-api (T060). Paths and bodies are typed from the generated
+// contract types (packages/contracts/generated/ts/api.d.ts). The access token lives in memory
+// only; the refresh token is the httpOnly cookie set by auth (spec 03 section 11).
+//
+// 401 rule (spec 06 section 2): refresh once, retry once, then report the session as expired.
+import type { paths } from '../../../../../packages/contracts/generated/ts/api';
+
+export type ApiPath = keyof paths & string;
+type Method = 'get' | 'post' | 'put' | 'patch' | 'delete';
+
+type Op<P extends ApiPath, M extends Method> = M extends keyof paths[P] ? NonNullable<paths[P][M]> : never;
+type JsonBody<O> = O extends { requestBody?: { content: { 'application/json': infer B } } } ? B : never;
+type Ok<O> = O extends { responses: infer R }
+  ? R extends { 200: { content: { 'application/json': infer T } } }
+    ? T
+    : R extends { 201: { content: { 'application/json': infer T } } }
+      ? T
+      : void
+  : never;
+
+export type ApiResult<P extends ApiPath, M extends Method> = Ok<Op<P, M>>;
+export type ApiBody<P extends ApiPath, M extends Method> = JsonBody<Op<P, M>>;
+
+export type Service = 'auth' | 'core';
+
+const env = (import.meta as unknown as { env?: Record<string, string | undefined> }).env ?? {};
+export const BASE_URL: Record<Service, string> = {
+  auth: env.VITE_AUTH_URL ?? 'http://localhost:4001',
+  core: env.VITE_CORE_URL ?? 'http://localhost:4002',
+};
+
+// Which service answers a path (contract x-servers). Everything not listed is core-api.
+const AUTH_PREFIXES = ['/auth/', '/users', '/me/availability', '/sso/', '/service/', '/.well-known/'];
+export function serviceFor(path: string): Service {
+  return AUTH_PREFIXES.some((p) => path === p.replace(/\/$/, '') || path.startsWith(p)) ? 'auth' : 'core';
+}
+
+export class ApiError extends Error {
+  constructor(
+    readonly status: number,
+    readonly code: string,
+    message: string,
+    readonly fields: Record<string, string> = {},
+    readonly requestId?: string,
+    readonly retryAfterSeconds?: number,
+  ) {
+    super(message);
+  }
+}
+
+let accessToken: string | null = null;
+export const setAccessToken = (t: string | null) => {
+  accessToken = t;
+};
+export const getAccessToken = () => accessToken;
+
+type Listener = () => void;
+const expiredListeners = new Set<Listener>();
+export function onSessionExpired(l: Listener): () => void {
+  expiredListeners.add(l);
+  return () => expiredListeners.delete(l);
+}
+
+let refreshing: Promise<boolean> | null = null;
+
+// One refresh at a time: parallel 401s wait for the same attempt.
+export function refreshSession(): Promise<boolean> {
+  refreshing ??= (async () => {
+    try {
+      const res = await fetch(`${BASE_URL.auth}/auth/refresh`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'content-type': 'application/json' },
+        body: '{}',
+      });
+      if (!res.ok) return false;
+      const body = (await res.json()) as { accessToken?: string };
+      if (!body.accessToken) return false;
+      setAccessToken(body.accessToken);
+      return true;
+    } catch {
+      return false;
+    } finally {
+      queueMicrotask(() => {
+        refreshing = null;
+      });
+    }
+  })();
+  return refreshing;
+}
+
+async function toError(res: Response): Promise<ApiError> {
+  let body: { error?: { code?: string; message?: string; fields?: Record<string, string>; requestId?: string; retryAfterSeconds?: number } } = {};
+  try {
+    body = await res.json();
+  } catch {
+    // no JSON body
+  }
+  const e = body.error ?? {};
+  return new ApiError(res.status, e.code ?? 'INTERNAL', e.message ?? 'Something went wrong', e.fields ?? {}, e.requestId, e.retryAfterSeconds);
+}
+
+export interface RequestOptions {
+  body?: unknown;
+  // Login, register and refresh must not trigger the refresh-and-retry rule.
+  skipRefresh?: boolean;
+  signal?: AbortSignal;
+}
+
+export async function api<P extends ApiPath, M extends Method>(
+  method: M,
+  path: P | string,
+  opts: RequestOptions & { body?: ApiBody<P, M> | unknown } = {},
+): Promise<ApiResult<P, M>> {
+  const send = () =>
+    fetch(`${BASE_URL[serviceFor(path)]}${path}`, {
+      method: method.toUpperCase(),
+      credentials: 'include',
+      signal: opts.signal,
+      headers: {
+        ...(opts.body !== undefined ? { 'content-type': 'application/json' } : {}),
+        ...(accessToken ? { authorization: `Bearer ${accessToken}` } : {}),
+      },
+      body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
+    });
+
+  let res = await send();
+  if (res.status === 401 && !opts.skipRefresh) {
+    if (await refreshSession()) res = await send();
+    if (res.status === 401) {
+      setAccessToken(null);
+      for (const l of expiredListeners) l();
+    }
+  }
+  if (!res.ok) throw await toError(res);
+  if (res.status === 204) return undefined as ApiResult<P, M>;
+  return (await res.json()) as ApiResult<P, M>;
+}

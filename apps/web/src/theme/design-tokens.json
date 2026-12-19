@@ -1,0 +1,184 @@
+{
+  "_source": "design/stitch/web/*.html tailwind config, design/README.md (T009). Edit here first, then theme.dart.",
+  "colors": {
+    "mapua-red": "#D52B1E",
+    "deep-red": "#A81F16",
+    "mapua-gold": "#F2B705",
+    "charcoal": "#4B4B4D",
+    "mid-gray": "#8A8B8D",
+    "light-gray": "#D9D9DA",
+    "warm-white": "#FAF7F2",
+    "pure-white": "#FFFFFF",
+    "primary": "#D52B1E",
+    "on-primary": "#FFFFFF",
+    "primary-hover": "#A81F16",
+    "primary-container": "#FFEDEA",
+    "on-primary-container": "#410000",
+    "secondary": "#F2B705",
+    "on-secondary": "#251A00",
+    "secondary-container": "#FFEFD4",
+    "on-secondary-container": "#3F2E00",
+    "surface": "#FAF7F2",
+    "on-surface": "#4B4B4D",
+    "on-surface-strong": "#1B1B1D",
+    "on-surface-muted": "#5E5E60",
+    "surface-card": "#FFFFFF",
+    "surface-dark": "#4B4B4D",
+    "on-surface-dark": "#FAF7F2",
+    "outline": "#D9D9DA",
+    "success": "#15803D",
+    "on-success": "#FFFFFF",
+    "warning": "#B45309",
+    "on-warning": "#FFFFFF",
+    "error": "#BA1A1A",
+    "on-error": "#FFFFFF"
+  },
+  "radius": {
+    "sm": 8,
+    "DEFAULT": 16,
+    "md": 20,
+    "lg": 24,
+    "xl": 32,
+    "full": 9999
+  },
+  "spacing": {
+    "gutter-xs": 4,
+    "gutter-sm": 8,
+    "gutter-md": 16,
+    "gutter-lg": 24,
+    "gutter-xl": 32,
+    "section": 64,
+    "section-lg": 96,
+    "page-margin": 24
+  },
+  "fontFamily": {
+    "display": "Hanken Grotesk",
+    "headline": "Hanken Grotesk",
+    "title": "DM Sans",
+    "body": "DM Sans",
+    "label": "DM Sans",
+    "mono": "DM Mono"
+  },
+  "fontSize": {
+    "display-xl": {
+      "size": 84,
+      "lineHeight": 84,
+      "letterSpacing": -3.2,
+      "weight": 800
+    },
+    "display-xl-mobile": {
+      "size": 32,
+      "lineHeight": 36,
+      "letterSpacing": -1.0,
+      "weight": 800
+    },
+    "display-lg": {
+      "size": 64,
+      "lineHeight": 68,
+      "letterSpacing": -2.4,
+      "weight": 800
+    },
+    "display-lg-mobile": {
+      "size": 30,
+      "lineHeight": 34,
+      "letterSpacing": -0.8,
+      "weight": 800
+    },
+    "display-md": {
+      "size": 48,
+      "lineHeight": 52,
+      "letterSpacing": -1.6,
+      "weight": 800
+    },
+    "display-md-mobile": {
+      "size": 28,
+      "lineHeight": 32,
+      "letterSpacing": -0.6,
+      "weight": 800
+    },
+    "headline-lg": {
+      "size": 36,
+      "lineHeight": 42,
+      "letterSpacing": -1.0,
+      "weight": 700
+    },
+    "headline-lg-mobile": {
+      "size": 24,
+      "lineHeight": 28,
+      "letterSpacing": -0.5,
+      "weight": 700
+    },
+    "headline-md": {
+      "size": 24,
+      "lineHeight": 30,
+      "letterSpacing": -0.4,
+      "weight": 700
+    },
+    "title-lg": {
+      "size": 20,
+      "lineHeight": 26,
+      "letterSpacing": -0.2,
+      "weight": 700
+    },
+    "title-md": {
+      "size": 16,
+      "lineHeight": 22,
+      "letterSpacing": 0.0,
+      "weight": 700
+    },
+    "body-lg": {
+      "size": 18,
+      "lineHeight": 28,
+      "letterSpacing": 0.0,
+      "weight": 400
+    },
+    "body-md": {
+      "size": 16,
+      "lineHeight": 24,
+      "letterSpacing": 0.0,
+      "weight": 400
+    },
+    "body-sm": {
+      "size": 14,
+      "lineHeight": 20,
+      "letterSpacing": 0.0,
+      "weight": 400
+    },
+    "label-lg": {
+      "size": 14,
+      "lineHeight": 20,
+      "letterSpacing": 0.1,
+      "weight": 700
+    },
+    "label-sm": {
+      "size": 12,
+      "lineHeight": 16,
+      "letterSpacing": 0.4,
+      "weight": 600
+    },
+    "mono-md": {
+      "size": 14,
+      "lineHeight": 20,
+      "letterSpacing": 0.0,
+      "weight": 500
+    }
+  },
+  "motion": {
+    "state-change": {
+      "ms": 150,
+      "easing": "cubic-bezier(0.2, 0, 0, 1)"
+    },
+    "card-lift": {
+      "ms": 240,
+      "easing": "cubic-bezier(0.22, 1, 0.36, 1)"
+    },
+    "surface-enter": {
+      "ms": 320,
+      "easing": "cubic-bezier(0.2, 0, 0, 1)"
+    },
+    "surface-exit": {
+      "ms": 180,
+      "easing": "cubic-bezier(0.3, 0, 1, 1)"
+    }
+  }
+}

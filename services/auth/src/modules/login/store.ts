@@ -1,5 +1,6 @@
-import type { PrismaClient } from '@prisma/client';
+import type { Prisma, PrismaClient } from '@prisma/client';
 import { db } from '../../shared/db.js';
+import { writeUserEvent } from '../directory/outbox.js';
 
 export type Role = 'Client' | 'Agent' | 'Manager' | 'Admin';
 
@@ -39,7 +40,8 @@ export interface NewClient {
 }
 
 // Returns the id of the agent the client is assigned to, or null when nobody qualifies.
-export type AssignHook = (clientId: string) => Promise<string | null>;
+// tx is the registration transaction (absent in the in-memory test stores).
+export type AssignHook = (clientId: string, tx?: Prisma.TransactionClient) => Promise<string | null>;
 
 export interface AuthStore {
   findUserByEmail(email: string): Promise<StoredUser | null>;
@@ -113,7 +115,7 @@ function prismaStore(p: PrismaClient): AuthStore {
               termsAcceptedAt: c.termsAcceptedAt,
             },
           });
-          const agentId = await assign(created.id);
+          const agentId = await assign(created.id, tx);
           const user = await tx.user.update({
             where: { id: created.id },
             data: agentId ? { reportsTo: agentId } : { waitingSince: new Date() },
@@ -128,6 +130,8 @@ function prismaStore(p: PrismaClient): AuthStore {
             },
             select: { id: true },
           });
+          await writeUserEvent(tx, 'user.created', user.id);
+          if (!agentId) await writeUserEvent(tx, 'client.waiting', user.id);
           return { user: toStored(user as unknown as UserRow), sid: session.id };
         });
       } catch (err) {
