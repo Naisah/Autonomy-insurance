@@ -6,7 +6,14 @@ import 'session.dart';
 /// Calls core-api with the session's access token (T084). A 401 becomes [UnauthorizedException]
 /// so [SessionController.authorized] refreshes once and retries once.
 class CoreApi {
-  CoreApi(this.session, {Dio? dio}) : dio = dio ?? Dio(BaseOptions(baseUrl: AppConfig.coreApiBaseUrl));
+  CoreApi(this.session, {Dio? dio})
+      : dio = dio ??
+            Dio(BaseOptions(
+              baseUrl: AppConfig.coreApiBaseUrl,
+              // A server that never answers shows the error state instead of a spinner forever.
+              connectTimeout: const Duration(seconds: 10),
+              receiveTimeout: const Duration(seconds: 20),
+            ));
 
   final SessionController session;
   final Dio dio;

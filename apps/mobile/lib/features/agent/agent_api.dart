@@ -51,7 +51,7 @@ abstract interface class AgentApi {
 class HttpAgentApi implements AgentApi {
   HttpAgentApi(SessionController session)
       : core = CoreApi(session),
-        auth = CoreApi(session, dio: Dio(BaseOptions(baseUrl: AppConfig.authBaseUrl)));
+        auth = CoreApi(session, dio: Dio(BaseOptions(baseUrl: AppConfig.authBaseUrl, connectTimeout: const Duration(seconds: 10))));
   final CoreApi core;
   final CoreApi auth;
 
