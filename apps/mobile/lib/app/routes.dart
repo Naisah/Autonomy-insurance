@@ -1,10 +1,28 @@
-import 'package:flutter/widgets.dart';
+import 'package:dart_shared/api/dashboard/models/dashboard.dart';
+import 'package:flutter/material.dart';
 
+import '../features/agent/agent_api.dart';
+import '../features/agent/agent_chat_screen.dart';
+import '../features/agent/agent_home_screen.dart';
 import '../features/auth/auth_api.dart';
 import '../features/auth/sign_in_screen.dart';
+import '../features/chat/chat_api.dart';
+import '../features/chat/client_chat_screen.dart';
+import '../features/dashboard/client_home_screen.dart';
+import '../features/dashboard/dashboard_api.dart';
+import '../shared/core_api.dart';
 import '../shared/session.dart';
 import 'app_config.dart';
 import '../shared/states.dart';
+
+/// What a tab body gets from the shell: the session (for API calls) and a way to switch tabs.
+class TabContext {
+  const TabContext({required this.session, required this.goTo});
+  final SessionController session;
+  final void Function(String label) goTo;
+}
+
+typedef TabBuilder = Widget Function(BuildContext context, TabContext tab);
 
 /// Where features plug into the shell. Each feature adds one line here.
 class MobileRoutes {
@@ -19,10 +37,38 @@ class MobileRoutes {
   static Widget signIn(BuildContext context, SessionController session) => signInBuilder(context, session);
 
   /// Tab bodies by role and tab label. Unbuilt tabs show "coming soon".
-  static final Map<String, WidgetBuilder> tabs = {};
+  static final Map<String, TabBuilder> tabs = {
+    'client/Home': (context, t) => ClientHomeScreen(
+          load: () async => await fetchDashboard(CoreApi(t.session)) as ClientDashboard,
+          onOpenChat: () => t.goTo('Chat'),
+        ),
+    'client/Chat': (context, t) => ClientChatScreen(
+          user: t.session.user!,
+          rest: HttpChatRest(CoreApi(t.session)),
+          transport: () => SocketChatTransport(t.session),
+        ),
+    'agent/Clients': (context, t) => _agentList(t, showStats: true),
+    'agent/Chats': (context, t) => _agentList(t, showStats: false),
+  };
 
-  static Widget tab(BuildContext context, AppRole role, String label) {
+  static Widget _agentList(TabContext t, {required bool showStats, bool unreadOnly = false}) => AgentHomeScreen(
+        api: HttpAgentApi(t.session),
+        rest: HttpChatRest(CoreApi(t.session)),
+        transport: () => SocketChatTransport(t.session),
+        showStats: showStats,
+        unreadOnly: unreadOnly,
+        openChat: (context, row) => Navigator.of(context).push(MaterialPageRoute<void>(
+              builder: (_) => AgentChatScreen(
+                row: row,
+                me: (id: t.session.user!.id, fullName: t.session.user!.fullName, role: 'Agent'),
+                rest: HttpChatRest(CoreApi(t.session)),
+                transport: () => SocketChatTransport(t.session),
+              ),
+            )),
+      );
+
+  static Widget tab(BuildContext context, AppRole role, String label, TabContext t) {
     final builder = tabs['${role.name}/$label'];
-    return builder != null ? builder(context) : StateView(title: 'Coming soon', message: '$label is built in a later phase.');
+    return builder != null ? builder(context, t) : StateView(title: 'Coming soon', message: '$label is built in a later phase.');
   }
 }

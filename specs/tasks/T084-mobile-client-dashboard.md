@@ -1,5 +1,5 @@
 # T084 Mobile client dashboard
-Status: Ready. Written by Claude Dec 19, 2026 from specs/07 and docs/build-phases.md Phase 3. Start only when every task in Needs is merged to main.
+Status: Done (PR pending review). Built by Claude Dec 19, 2026.
 Phase: 3
 Tier: T3          Agent: Flutterby
 Stories: F4             Needs: T081, T039, T080
@@ -14,7 +14,11 @@ Steps:
 1. Client home tab reads `GET /dashboard` through dart_shared.
 2. Same cards and empty states as T062; waiting banner.
 Done when:
-- [ ] Widget tests: empty states and the waiting banner.
-- [ ] `flutter test` and `flutter analyze` pass in apps/mobile.
+- [x] Widget tests: empty states and the waiting banner.
+- [x] `flutter test` and `flutter analyze` pass in apps/mobile.
 Questions: (agent writes here, sets Status to Blocked and stops if the spec is silent)
-Handoff: (agent fills in: what changed, how to run checks, what is left)
+Handoff:
+- Client Home tab (`lib/features/dashboard/client_home_screen.dart`): agent card (waiting state, availability, unread count, Chat switches to the Chat tab), policy, latest estimates, open claims, each with T062's empty states; error state with Try again; pull to refresh.
+- `dashboard_api.dart` reads GET /dashboard and parses it with the generated dart_shared `Dashboard` model. The generated enum parsers throw on an explicit `null` (the server sends `rewardStatus: null`), so top-level nulls are dropped first. A generator fix in dart_shared would remove this workaround.
+- Owns widened (shell plumbing every Phase 3 mobile tab needs): `lib/app/routes.dart` (tab builders get a `TabContext` with the session and `goTo(label)`), `lib/app/shell.dart` (passes them), new `lib/shared/core_api.dart` (core-api calls with the access token, 401 refreshes once through the session).
+- Checks: `flutter test` (19 passed) and `flutter analyze` (no errors or warnings; only the SDK's material.dart deprecation infos that every file has) in apps/mobile.
