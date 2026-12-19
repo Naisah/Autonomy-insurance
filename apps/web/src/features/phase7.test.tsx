@@ -1,0 +1,143 @@
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { SessionProvider } from '../shared/session/SessionContext';
+import { AdminView } from './admin/AdminPage';
+import { AgentClaimsView } from './agent-claims/AgentClaimsPage';
+import { ClientClaimsView } from './client-claims/ClaimsPage';
+import { ProfileView } from './client-profile/ProfilePage';
+import { ManagerView } from './manager/ManagerPage';
+
+let responder: (method: string, url: string) => { status: number; body: unknown } = () => ({ status: 200, body: {} });
+
+beforeEach(() => {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string, init: RequestInit = {}) => {
+      const path = new URL(url).pathname + new URL(url).search;
+      const method = init.method ?? 'GET';
+      const r = responder(method, path);
+      return new Response(r.status === 204 ? null : JSON.stringify(r.body), {
+        status: r.status,
+        headers: { 'content-type': 'application/json' },
+      });
+    }),
+  );
+});
+
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
+describe('Phase 7 web features (T067, T070-T073)', () => {
+  it('T067: loads preferences and shows toast on save', async () => {
+    responder = (m, u) => {
+      if (m === 'GET' && u === '/me/preferences') {
+        return { status: 200, body: { notifications: { chatMessages: true, estimateUpdates: true, claimUpdates: false } } };
+      }
+      if (m === 'PUT' && u === '/me/preferences') {
+        return { status: 200, body: { notifications: { chatMessages: true, estimateUpdates: true, claimUpdates: true } } };
+      }
+      return { status: 200, body: {} };
+    };
+    render(
+      <SessionProvider>
+        <ProfileView />
+      </SessionProvider>,
+    );
+    const btn = await screen.findByRole('button', { name: 'Save preferences' });
+    fireEvent.click(btn);
+    expect(await screen.findByText('Preferences saved')).toBeInTheDocument();
+  });
+
+  it('T070: client claims lists claims and shows payout due date when present', async () => {
+    responder = (m, u) => {
+      if (m === 'GET' && u === '/claims') {
+        return {
+          status: 200,
+          body: {
+            items: [
+              {
+                id: 'c1',
+                claimNumber: 'CLM-1001',
+                policyId: 'p1',
+                policyNumber: 'POL-1001',
+                claimType: 'CriticalIllness',
+                eventDate: '2026-12-01',
+                amountRequested: '10000.00',
+                amountApproved: '10000.00',
+                description: 'Hospitalization',
+                status: 'Approved',
+                timeline: [{ id: 't1', fromStatus: null, toStatus: 'Approved', note: null, createdAt: '2026-12-02T00:00:00Z' }],
+                payoutDueDate: '2026-12-15',
+                payoutDelayDays: 7,
+                reasonLabel: 'Based on your Rewards activity',
+              },
+            ],
+          },
+        };
+      }
+      if (m === 'GET' && u === '/policies') return { status: 200, body: { items: [{ id: 'p1', policyNumber: 'POL-1001' }] } };
+      return { status: 200, body: {} };
+    };
+    render(<ClientClaimsView />);
+    expect(await screen.findByText(/CLM-1001/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Details' }));
+    expect(screen.getByText(/Payout due date: 2026-12-15/)).toBeInTheDocument();
+  });
+
+  it('T071: agent claims requires note on Request info and Reject', async () => {
+    responder = (m, u) => {
+      if (m === 'GET' && u === '/agent/claims') {
+        return {
+          status: 200,
+          body: {
+            items: [
+              {
+                id: 'c1',
+                claimNumber: 'CLM-1001',
+                client: { id: 'u1', fullName: 'Elena Rostova' },
+                policyNumber: 'POL-1001',
+                claimType: 'CriticalIllness',
+                eventDate: '2026-12-01',
+                amountRequested: '10000.00',
+                amountApproved: null,
+                description: 'Hospitalization',
+                status: 'Submitted',
+              },
+            ],
+          },
+        };
+      }
+      return { status: 200, body: {} };
+    };
+    render(<AgentClaimsView />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Review' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Reject' }));
+    expect(await screen.findByText(/note is required/i)).toBeInTheDocument();
+  });
+
+  it('T072 & T073: manager escalations and admin account creation render cleanly', async () => {
+    responder = (m, u) => {
+      if (m === 'GET' && u === '/manager/team') return { status: 200, body: { agents: [{ id: 'a1', fullName: 'Maya Santos', availability: 'Available', maxClients: 10, clientCount: 2 }] } };
+      if (m === 'GET' && u === '/escalations') return { status: 200, body: { items: [{ id: 'e1', conversationId: 'cv1', client: { id: 'c1', fullName: 'Elena' }, escalatedBy: { id: 'a1', fullName: 'Maya' }, reason: 'Needs help', status: 'Open' }] } };
+      if (m === 'GET' && u === '/notifications') return { status: 200, body: { items: [], unreadCount: 1 } };
+      if (m === 'GET' && u === '/settings/claims-processing') return { status: 200, body: { standardProcessingDays: 7 } };
+      if (m === 'GET' && u === '/settings/assignment') return { status: 200, body: { defaultMaxClients: 10 } };
+      if (m === 'POST' && u === '/users') return { status: 201, body: { temporaryPassword: 'Temp#12345' } };
+      return { status: 200, body: {} };
+    };
+
+    render(<ManagerView />);
+    expect(await screen.findByText(/Maya Santos \(Available\)/)).toBeInTheDocument();
+    expect(screen.getByText(/Notifications \(1\)/)).toBeInTheDocument();
+
+    cleanup();
+    render(<AdminView />);
+    fireEvent.change(screen.getByLabelText('Full name'), { target: { value: 'New Agent' } });
+    fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'new@test.local' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Create account' }));
+    expect(await screen.findByText('Temp#12345')).toBeInTheDocument();
+  });
+});
