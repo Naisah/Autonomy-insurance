@@ -1,0 +1,339 @@
+import type { Claim, ClaimDocument, ClaimEvent, ClaimStatus, ClaimType, PrismaClient, RewardStatus } from '@prisma/client';
+import { AppError } from '../../errors.js';
+import { prisma } from '../estimates/service.js';
+import { historyOf, manilaToday, statusOn } from '../policies/service.js';
+import { loadFullRules } from '../rewards/service.js';
+
+// Claims service (T040, T041; stories D1, D2, D3, G5).
+// Staff DTOs (toClaimStaff) NEVER include payoutDueDate, payoutDelayDays, or any reward field.
+
+const DAY = 86_400_000;
+const dateOnly = (d: Date) => d.toISOString().slice(0, 10);
+
+export type ClaimWithRelations = Claim & {
+  policy: { policyNumber: string };
+  documents: ClaimDocument[];
+  events: ClaimEvent[];
+};
+
+export function toClaimClient(c: ClaimWithRelations) {
+  return {
+    id: c.id,
+    claimNumber: c.claimNumber,
+    policyId: c.policyId,
+    policyNumber: c.policy.policyNumber,
+    claimType: c.claimType,
+    eventDate: dateOnly(c.eventDate),
+    amountRequested: c.amountRequested.toFixed(2),
+    amountApproved: c.amountApproved ? c.amountApproved.toFixed(2) : null,
+    description: c.description,
+    status: c.status,
+    documents: c.documents.map((d) => ({
+      id: d.id,
+      fileName: d.fileName,
+      fileSizeBytes: d.fileSizeBytes,
+      mimeType: d.mimeType,
+      createdAt: d.createdAt.toISOString(),
+    })),
+    timeline: c.events.map((e) => ({
+      id: e.id,
+      fromStatus: e.fromStatus,
+      toStatus: e.toStatus,
+      note: e.note,
+      createdAt: e.createdAt.toISOString(),
+    })),
+    payoutDueDate: c.payoutDueDate ? dateOnly(c.payoutDueDate) : null,
+    payoutDelayDays: c.payoutDelayDays,
+    reasonLabel: c.payoutDelayDays > 0 ? 'Based on your Rewards activity' : null,
+    createdAt: c.createdAt.toISOString(),
+  };
+}
+
+/** Staff view: NEVER includes payoutDueDate, payoutDelayDays, or reward fields. */
+export function toClaimStaff(c: ClaimWithRelations, clientName: string) {
+  return {
+    id: c.id,
+    claimNumber: c.claimNumber ?? 'DRAFT',
+    client: { id: c.clientUserId, fullName: clientName },
+    policyNumber: c.policy.policyNumber,
+    claimType: c.claimType,
+    eventDate: dateOnly(c.eventDate),
+    amountRequested: c.amountRequested.toFixed(2),
+    amountApproved: c.amountApproved ? c.amountApproved.toFixed(2) : null,
+    description: c.description,
+    status: c.status,
+    documents: c.documents.map((d) => ({
+      id: d.id,
+      fileName: d.fileName,
+      fileSizeBytes: d.fileSizeBytes,
+      mimeType: d.mimeType,
+      createdAt: d.createdAt.toISOString(),
+    })),
+    timeline: c.events.map((e) => ({
+      id: e.id,
+      fromStatus: e.fromStatus,
+      toStatus: e.toStatus,
+      note: e.note,
+      createdAt: e.createdAt.toISOString(),
+    })),
+    createdAt: c.createdAt.toISOString(),
+  };
+}
+
+const claimInclude = {
+  policy: { select: { policyNumber: true } },
+  documents: { orderBy: { createdAt: 'asc' as const } },
+  events: { orderBy: { createdAt: 'asc' as const } },
+};
+
+export async function createClaim(
+  clientUserId: string,
+  input: { policyId: string; claimType: ClaimType; eventDate: string; amountRequested: number; description: string },
+  now = new Date(),
+) {
+  const p = await prisma();
+  const policy = await p.policy.findUnique({ where: { id: input.policyId } });
+  if (!policy || policy.clientUserId !== clientUserId) throw new AppError('NOT_FOUND', 'Policy not found');
+
+  const eventDt = new Date(`${input.eventDate}T00:00:00.000Z`);
+  if (eventDt > manilaToday(now)) throw new AppError('VALIDATION', 'Event date cannot be in the future');
+  if (input.amountRequested > Number(policy.coverageAmount)) {
+    throw new AppError('VALIDATION', 'Amount requested cannot exceed policy coverage');
+  }
+
+  const claim = await p.$transaction(async (tx) => {
+    const created = await tx.claim.create({
+      data: {
+        claimNumber: `CLM-${Date.now().toString().slice(-6)}`,
+        clientUserId,
+        policyId: input.policyId,
+        claimType: input.claimType,
+        eventDate: eventDt,
+        amountRequested: input.amountRequested,
+        description: input.description,
+        status: 'Draft',
+      },
+    });
+    await tx.claimEvent.create({
+      data: { claimId: created.id, actorUserId: clientUserId, fromStatus: null, toStatus: 'Draft' },
+    });
+    return tx.claim.findUniqueOrThrow({ where: { id: created.id }, include: claimInclude });
+  });
+
+  return toClaimClient(claim);
+}
+
+export async function listClientClaims(clientUserId: string) {
+  const p = await prisma();
+  const rows = await p.claim.findMany({
+    where: { clientUserId },
+    orderBy: { createdAt: 'desc' },
+    include: claimInclude,
+  });
+  return {
+    items: rows.map(toClaimClient),
+    counts: {
+      total: rows.length,
+      open: rows.filter((r) => ['Submitted', 'UnderReview', 'NeedsInfo'].includes(r.status)).length,
+      approved: rows.filter((r) => r.status === 'Approved' || r.status === 'Paid').length,
+      rejected: rows.filter((r) => r.status === 'Rejected').length,
+    },
+  };
+}
+
+export async function getClientClaim(clientUserId: string, id: string) {
+  const p = await prisma();
+  const c = await p.claim.findUnique({ where: { id }, include: claimInclude });
+  if (!c || c.clientUserId !== clientUserId) throw new AppError('NOT_FOUND', 'Claim not found');
+  return toClaimClient(c);
+}
+
+export async function updateClientClaim(
+  clientUserId: string,
+  id: string,
+  input: { claimType?: ClaimType; eventDate?: string; amountRequested?: number; description?: string },
+  now = new Date(),
+) {
+  const p = await prisma();
+  const c = await p.claim.findUnique({ where: { id }, include: { policy: true } });
+  if (!c || c.clientUserId !== clientUserId) throw new AppError('NOT_FOUND', 'Claim not found');
+  if (c.status !== 'Draft' && c.status !== 'NeedsInfo') {
+    throw new AppError('INVALID_STATE', 'Claim can only be edited in Draft or NeedsInfo');
+  }
+  const eventDt = input.eventDate ? new Date(`${input.eventDate}T00:00:00.000Z`) : c.eventDate;
+  if (eventDt > manilaToday(now)) throw new AppError('VALIDATION', 'Event date cannot be in the future');
+  const amt = input.amountRequested ?? Number(c.amountRequested);
+  if (amt > Number(c.policy.coverageAmount)) {
+    throw new AppError('VALIDATION', 'Amount requested cannot exceed policy coverage');
+  }
+
+  const updated = await p.claim.update({
+    where: { id },
+    data: {
+      ...(input.claimType ? { claimType: input.claimType } : {}),
+      ...(input.eventDate ? { eventDate: eventDt } : {}),
+      ...(input.amountRequested !== undefined ? { amountRequested: input.amountRequested } : {}),
+      ...(input.description !== undefined ? { description: input.description } : {}),
+    },
+    include: claimInclude,
+  });
+  return toClaimClient(updated);
+}
+
+export async function addClaimDocument(
+  clientUserId: string,
+  id: string,
+  doc: { fileName: string; fileSizeBytes: number; mimeType: string },
+) {
+  const p = await prisma();
+  const c = await p.claim.findUnique({ where: { id } });
+  if (!c || c.clientUserId !== clientUserId) throw new AppError('NOT_FOUND', 'Claim not found');
+  const created = await p.claimDocument.create({
+    data: { claimId: id, uploadedByUserId: clientUserId, ...doc },
+  });
+  return {
+    id: created.id,
+    fileName: created.fileName,
+    fileSizeBytes: created.fileSizeBytes,
+    mimeType: created.mimeType,
+    createdAt: created.createdAt.toISOString(),
+  };
+}
+
+export async function submitClaim(clientUserId: string, id: string) {
+  const p = await prisma();
+  const c = await p.claim.findUnique({ where: { id }, include: claimInclude });
+  if (!c || c.clientUserId !== clientUserId) throw new AppError('NOT_FOUND', 'Claim not found');
+  if (c.status === 'Submitted') return toClaimClient(c); // idempotent
+  if (c.status !== 'Draft') throw new AppError('INVALID_STATE', 'Only Draft claims can be submitted');
+
+  const updated = await p.$transaction(async (tx) => {
+    await tx.claim.update({ where: { id }, data: { status: 'Submitted' } });
+    await tx.claimEvent.create({ data: { claimId: id, actorUserId: clientUserId, fromStatus: 'Draft', toStatus: 'Submitted' } });
+    return tx.claim.findUniqueOrThrow({ where: { id }, include: claimInclude });
+  });
+  return toClaimClient(updated);
+}
+
+export async function replyClaim(clientUserId: string, id: string, note: string) {
+  const p = await prisma();
+  const c = await p.claim.findUnique({ where: { id } });
+  if (!c || c.clientUserId !== clientUserId) throw new AppError('NOT_FOUND', 'Claim not found');
+  if (c.status !== 'NeedsInfo') throw new AppError('INVALID_STATE', 'Claim is not awaiting information');
+
+  const updated = await p.$transaction(async (tx) => {
+    await tx.claim.update({ where: { id }, data: { status: 'UnderReview' } });
+    await tx.claimEvent.create({
+      data: { claimId: id, actorUserId: clientUserId, fromStatus: 'NeedsInfo', toStatus: 'UnderReview', note },
+    });
+    return tx.claim.findUniqueOrThrow({ where: { id }, include: claimInclude });
+  });
+  return toClaimClient(updated);
+}
+
+export function computePayoutDates(params: {
+  approvalDate: Date;
+  standardProcessingDays: number;
+  history: { rewardStatus: RewardStatus; effectiveFrom: Date }[];
+  rules: { tiers: { status: RewardStatus; payoutDelayDays: number }[]; applyEffects: boolean };
+}) {
+  const status = statusOn(params.history, params.approvalDate);
+  const tierDelay = params.rules.tiers.find((t) => t.status === status)?.payoutDelayDays ?? 0;
+  const payoutDelayDays = params.rules.applyEffects ? tierDelay : 0;
+  const payoutDueDate = new Date(params.approvalDate.getTime() + (params.standardProcessingDays + payoutDelayDays) * DAY);
+  return { status, payoutDelayDays, payoutDueDate };
+}
+
+export async function listAgentClaims(agentUserId: string, status?: ClaimStatus) {
+  const p = await prisma();
+  const clients = await p.directoryUser.findMany({
+    where: { role: 'Client', reportsTo: agentUserId },
+    select: { userId: true, fullName: true },
+  });
+  const names = new Map(clients.map((c) => [c.userId, c.fullName]));
+  const rows = await p.claim.findMany({
+    where: {
+      clientUserId: { in: clients.map((c) => c.userId) },
+      status: status ?? { not: 'Draft' },
+    },
+    orderBy: { createdAt: 'desc' },
+    include: claimInclude,
+  });
+  return { items: rows.map((r) => toClaimStaff(r, names.get(r.clientUserId) ?? 'Client')) };
+}
+
+export async function getAgentClaim(agentUserId: string, id: string) {
+  const p = await prisma();
+  const c = await p.claim.findUnique({ where: { id }, include: claimInclude });
+  if (!c || c.status === 'Draft') throw new AppError('NOT_FOUND', 'Claim not found');
+  const client = await p.directoryUser.findUnique({ where: { userId: c.clientUserId } });
+  if (!client || client.reportsTo !== agentUserId) throw new AppError('NOT_FOUND', 'Claim not found');
+  return toClaimStaff(c, client.fullName);
+}
+
+export async function decideClaim(
+  agentUserId: string,
+  id: string,
+  input: { action: 'StartReview' | 'Approve' | 'RequestInfo' | 'Reject' | 'MarkPaid'; amountApproved?: number; note?: string },
+  now = new Date(),
+) {
+  const p: PrismaClient = await prisma();
+  const c = await p.claim.findUnique({ where: { id }, include: claimInclude });
+  if (!c || c.status === 'Draft') throw new AppError('NOT_FOUND', 'Claim not found');
+  const client = await p.directoryUser.findUnique({ where: { userId: c.clientUserId } });
+  if (!client || client.reportsTo !== agentUserId) throw new AppError('NOT_FOUND', 'Claim not found');
+
+  if (input.action === 'RequestInfo' || input.action === 'Reject') {
+    if (!input.note?.trim()) throw new AppError('VALIDATION', 'A note is required');
+  }
+
+  let toStatus: ClaimStatus;
+  let extraData: Record<string, unknown> = {};
+
+  if (input.action === 'StartReview') {
+    if (c.status !== 'Submitted') throw new AppError('INVALID_STATE', 'Claim must be Submitted to start review');
+    toStatus = 'UnderReview';
+  } else if (input.action === 'RequestInfo') {
+    if (c.status !== 'Submitted' && c.status !== 'UnderReview') throw new AppError('INVALID_STATE', 'Invalid state for RequestInfo');
+    toStatus = 'NeedsInfo';
+  } else if (input.action === 'Reject') {
+    if (c.status !== 'Submitted' && c.status !== 'UnderReview') throw new AppError('INVALID_STATE', 'Invalid state for Reject');
+    toStatus = 'Rejected';
+  } else if (input.action === 'MarkPaid') {
+    if (c.status !== 'Approved') throw new AppError('INVALID_STATE', 'Claim must be Approved to mark paid');
+    toStatus = 'Paid';
+  } else {
+    // Approve
+    if (c.status !== 'Submitted' && c.status !== 'UnderReview') throw new AppError('INVALID_STATE', 'Invalid state for Approve');
+    const amt = input.amountApproved ?? Number(c.amountRequested);
+    if (amt <= 0 || amt > Number(c.amountRequested)) {
+      throw new AppError('VALIDATION', 'Approved amount must be positive and at most the requested amount');
+    }
+    const approvalDate = manilaToday(now);
+    const [procRow, history, rules] = await Promise.all([
+      p.setting.findUnique({ where: { key: 'claims.processing' } }),
+      historyOf(p, c.clientUserId),
+      loadFullRules(p),
+    ]);
+    const standardProcessingDays = Number((procRow?.value as { standardProcessingDays?: number } | undefined)?.standardProcessingDays ?? 7);
+    const payout = computePayoutDates({ approvalDate, standardProcessingDays, history, rules });
+    toStatus = 'Approved';
+    extraData = {
+      amountApproved: amt,
+      standardProcessingDays,
+      payoutDelayDays: payout.payoutDelayDays,
+      payoutDueDate: payout.payoutDueDate,
+      rewardStatusAtApproval: payout.status,
+    };
+  }
+
+  const updated = await p.$transaction(async (tx) => {
+    await tx.claim.update({ where: { id }, data: { status: toStatus, ...extraData } });
+    await tx.claimEvent.create({
+      data: { claimId: id, actorUserId: agentUserId, fromStatus: c.status, toStatus, note: input.note?.trim() ?? null },
+    });
+    return tx.claim.findUniqueOrThrow({ where: { id }, include: claimInclude });
+  });
+
+  return toClaimStaff(updated, client.fullName);
+}

@@ -1,0 +1,226 @@
+import type { FastifyPluginAsync } from 'fastify';
+import { z } from 'zod';
+import { allowRoles } from '../../access/can.js';
+import { AppError } from '../../errors.js';
+import authPlugin, { type AuthPluginOptions } from '../../plugins/auth/index.js';
+import { uuidv7 } from '../chat/uuid.js';
+import { prisma } from '../estimates/service.js';
+
+// Escalations, team list, and client reassignment (T035, stories B4, F2).
+
+const IdParams = z.object({ id: z.string().uuid() });
+const EscalateBody = z.object({ reason: z.string().trim().min(1).max(300) });
+const ResolveBody = z.object({ note: z.string().trim().max(300).optional() }).default({});
+const ReassignBody = z.object({ agentId: z.string().uuid() });
+const ListQuery = z.object({ status: z.enum(['Open', 'Resolved']).optional() });
+
+export function escalationRoutes(authOptions: AuthPluginOptions = {}): FastifyPluginAsync {
+  return async (app) => {
+    await app.register(authPlugin, authOptions);
+
+    app.post(
+      '/conversations/:id/escalate',
+      { preHandler: [app.authenticateUser, allowRoles('Agent')] },
+      async (req, reply) => {
+        const { id } = IdParams.parse(req.params);
+        const { reason } = EscalateBody.parse(req.body);
+        const p = await prisma();
+        const me = req.user!;
+
+        const conv = await p.conversation.findUnique({ where: { id } });
+        if (!conv) throw new AppError('NOT_FOUND', 'Conversation not found');
+        const convClient = await p.directoryUser.findUnique({ where: { userId: conv.clientUserId } });
+        if (!convClient || convClient.reportsTo !== me.userId) throw new AppError('NOT_FOUND', 'Conversation not found');
+
+        const open = await p.escalation.findFirst({ where: { conversationId: id, status: 'Open' } });
+        if (open) throw new AppError('CONFLICT', 'This conversation already has an open escalation');
+
+        const agent = await p.directoryUser.findUnique({ where: { userId: me.userId } });
+        if (!agent?.reportsTo) throw new AppError('INVALID_STATE', 'Agent has no assigned manager');
+
+        const esc = await p.$transaction(async (tx) => {
+          const created = await tx.escalation.create({
+            data: {
+              conversationId: id,
+              escalatedByUserId: me.userId,
+              managerUserId: agent.reportsTo!,
+              reason,
+              status: 'Open',
+            },
+          });
+          await tx.message.create({
+            data: {
+              id: uuidv7(),
+              conversationId: id,
+              senderUserId: null,
+              kind: 'System',
+              body: `Escalated to manager: ${reason}`,
+            },
+          });
+          return created;
+        });
+
+        const [client, escalatedBy] = await Promise.all([
+          p.directoryUser.findUnique({ where: { userId: conv.clientUserId }, select: { userId: true, fullName: true } }),
+          p.directoryUser.findUnique({ where: { userId: me.userId }, select: { userId: true, fullName: true } }),
+        ]);
+
+        return reply.code(201).send({
+          id: esc.id,
+          conversationId: esc.conversationId,
+          client: { id: conv.clientUserId, fullName: client?.fullName ?? 'Client' },
+          escalatedBy: { id: me.userId, fullName: escalatedBy?.fullName ?? 'Agent' },
+          reason: esc.reason,
+          status: esc.status,
+          createdAt: esc.createdAt.toISOString(),
+          resolvedAt: null,
+        });
+      },
+    );
+
+    app.get(
+      '/escalations',
+      { preHandler: [app.authenticateUser, allowRoles('Manager')] },
+      async (req) => {
+        const q = ListQuery.parse(req.query);
+        const p = await prisma();
+        const rows = await p.escalation.findMany({
+          where: { managerUserId: req.user!.userId, ...(q.status ? { status: q.status } : {}) },
+          orderBy: { createdAt: 'desc' },
+          include: { conversation: { select: { clientUserId: true } } },
+        });
+        const userIds = Array.from(new Set(rows.flatMap((r) => [r.conversation.clientUserId, r.escalatedByUserId])));
+        const users = await p.directoryUser.findMany({
+          where: { userId: { in: userIds } },
+          select: { userId: true, fullName: true },
+        });
+        const names = new Map(users.map((u) => [u.userId, u.fullName]));
+
+        return {
+          items: rows.map((r) => ({
+            id: r.id,
+            conversationId: r.conversationId,
+            client: { id: r.conversation.clientUserId, fullName: names.get(r.conversation.clientUserId) ?? 'Client' },
+            escalatedBy: { id: r.escalatedByUserId, fullName: names.get(r.escalatedByUserId) ?? 'Agent' },
+            reason: r.reason,
+            status: r.status,
+            createdAt: r.createdAt.toISOString(),
+            resolvedAt: r.resolvedAt?.toISOString() ?? null,
+          })),
+        };
+      },
+    );
+
+    app.post(
+      '/escalations/:id/resolve',
+      { preHandler: [app.authenticateUser, allowRoles('Manager')] },
+      async (req) => {
+        const { id } = IdParams.parse(req.params);
+        const { note } = ResolveBody.parse(req.body ?? {});
+        const p = await prisma();
+        const esc = await p.escalation.findUnique({ where: { id }, include: { conversation: true } });
+        if (!esc || esc.managerUserId !== req.user!.userId) throw new AppError('NOT_FOUND', 'Escalation not found');
+        if (esc.status !== 'Open') throw new AppError('INVALID_STATE', 'Escalation is already resolved');
+
+        const updated = await p.$transaction(async (tx) => {
+          const res = await tx.escalation.update({
+            where: { id },
+            data: { status: 'Resolved', resolvedByUserId: req.user!.userId, resolvedAt: new Date() },
+          });
+          await tx.message.create({
+            data: {
+              id: uuidv7(),
+              conversationId: esc.conversationId,
+              senderUserId: null,
+              kind: 'System',
+              body: note ? `Escalation resolved: ${note}` : 'Escalation resolved by manager',
+            },
+          });
+          return res;
+        });
+
+        const [client, escalatedBy] = await Promise.all([
+          p.directoryUser.findUnique({ where: { userId: esc.conversation.clientUserId }, select: { fullName: true } }),
+          p.directoryUser.findUnique({ where: { userId: esc.escalatedByUserId }, select: { fullName: true } }),
+        ]);
+
+        return {
+          id: updated.id,
+          conversationId: updated.conversationId,
+          client: { id: esc.conversation.clientUserId, fullName: client?.fullName ?? 'Client' },
+          escalatedBy: { id: esc.escalatedByUserId, fullName: escalatedBy?.fullName ?? 'Agent' },
+          reason: updated.reason,
+          status: updated.status,
+          createdAt: updated.createdAt.toISOString(),
+          resolvedAt: updated.resolvedAt?.toISOString() ?? null,
+        };
+      },
+    );
+
+    app.get(
+      '/manager/team',
+      { preHandler: [app.authenticateUser, allowRoles('Manager')] },
+      async (req) => {
+        const p = await prisma();
+        const agents = await p.directoryUser.findMany({
+          where: { role: 'Agent', reportsTo: req.user!.userId, status: 'Active' },
+          orderBy: { fullName: 'asc' },
+          select: { userId: true, fullName: true, availability: true, maxClients: true },
+        });
+        const counts = await p.directoryUser.groupBy({
+          by: ['reportsTo'],
+          where: { role: 'Client', reportsTo: { in: agents.map((a) => a.userId) } },
+          _count: { _all: true },
+        });
+        const countMap = new Map(counts.map((c) => [c.reportsTo, c._count._all]));
+        const waitingClients = await p.directoryUser.count({ where: { role: 'Client', reportsTo: null, status: 'Active' } });
+        return {
+          agents: agents.map((a) => ({
+            id: a.userId,
+            fullName: a.fullName,
+            availability: a.availability ?? 'Available',
+            maxClients: a.maxClients ?? 10,
+            clientCount: countMap.get(a.userId) ?? 0,
+            openConversations: 0,
+            pendingEstimates: 0,
+            openClaims: 0,
+          })),
+          waitingClients,
+        };
+      },
+    );
+
+    app.post(
+      '/clients/:id/reassign',
+      { preHandler: [app.authenticateUser, allowRoles('Manager')] },
+      async (req, reply) => {
+        const { id: clientId } = IdParams.parse(req.params);
+        const { agentId } = ReassignBody.parse(req.body);
+        const p = await prisma();
+
+        const client = await p.directoryUser.findUnique({ where: { userId: clientId } });
+        if (!client || client.role !== 'Client') throw new AppError('NOT_FOUND', 'Client not found');
+
+        const targetAgent = await p.directoryUser.findUnique({ where: { userId: agentId } });
+        if (!targetAgent || targetAgent.role !== 'Agent' || targetAgent.status !== 'Active') {
+          throw new AppError('NOT_FOUND', 'Target agent not found');
+        }
+        if (targetAgent.reportsTo !== req.user!.userId) {
+          throw new AppError('FORBIDDEN', 'Cannot reassign to an agent outside your team');
+        }
+        if (client.reportsTo) {
+          const currentAgent = await p.directoryUser.findUnique({ where: { userId: client.reportsTo } });
+          if (currentAgent && currentAgent.reportsTo !== req.user!.userId) {
+            throw new AppError('FORBIDDEN', 'Client is not in your team');
+          }
+        }
+
+        await p.directoryUser.update({ where: { userId: clientId }, data: { reportsTo: agentId } });
+
+        return reply.code(204).send();
+      },
+    );
+  };
+}
+
+export default escalationRoutes();
