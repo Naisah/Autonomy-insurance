@@ -6,6 +6,8 @@ import '../features/agent-estimates/agent_estimates_screen.dart';
 import '../features/agent/agent_api.dart';
 import '../features/agent/agent_chat_screen.dart';
 import '../features/agent/agent_home_screen.dart';
+import '../features/ai-chat/ai_api.dart';
+import '../features/ai-chat/ai_chat_screen.dart';
 import '../features/auth/auth_api.dart';
 import '../features/auth/sign_in_screen.dart';
 import '../features/chat/chat_api.dart';
@@ -51,10 +53,13 @@ class MobileRoutes {
                 builder: (_) => Scaffold(appBar: AppBar(title: const Text('Policy')), body: PolicyScreen(api: HttpPolicyApi(CoreApi(t.session)))),
               )),
         ),
-    'client/Chat': (context, t) => ClientChatScreen(
-          user: t.session.user!,
-          rest: HttpChatRest(CoreApi(t.session)),
-          transport: () => SocketChatTransport(t.session),
+    'client/Chat': (context, t) => ClientChatTabs(
+          agentChat: ClientChatScreen(
+            user: t.session.user!,
+            rest: HttpChatRest(CoreApi(t.session)),
+            transport: () => SocketChatTransport(t.session),
+          ),
+          aiChat: AiChatScreen(api: HttpAiApi(CoreApi(t.session))),
         ),
     'client/Estimate': (context, t) => EstimateScreen(api: HttpEstimateApi(CoreApi(t.session)), waiting: t.session.user!.agentWaiting),
     'agent/Clients': (context, t) => _agentList(t, showStats: true),

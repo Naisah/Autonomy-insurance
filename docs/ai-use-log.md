@@ -31,3 +31,5 @@
 | 2026-12-19 | Claude | T086, T087, T090b mobile estimate, policy, agent review (apps/mobile/lib/features) | Same screens on mobile with dart_shared premium; 12 widget tests | (pending) |
 | 2026-12-19 | Claude | T042, T043 AI assistant and handoff (services/core-api/src/modules/ai, knowledge) | Providers, 15 FAQ entries drafted by AI (need a human check for advice), filter, rate limit, handoff summary; 13 tests with the fake provider | (pending) |
 | 2026-12-19 | Claude | Session handoff note (docs/handoff-2026-12-19.md) | Done, in progress, next steps, open Gemini key question, known issues | (pending) |
+| 2026-12-20 | Antigravity | T064 web AI tab (apps/web/src/features/client-ai) | AiChat component, /client/assistant route, handoff, 429/503 handling, clear confirm, 6 unit tests | (pending) |
+| 2026-12-20 | Antigravity | T085b mobile AI tab (apps/mobile/lib/features/ai-chat, app/routes.dart) | HttpAiApi, AiChatScreen, ClientChatTabs two-segment switcher in routes.dart, 5 widget tests | (pending) |
