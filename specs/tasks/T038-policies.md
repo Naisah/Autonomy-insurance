@@ -1,5 +1,5 @@
 # T038 Policies: list, get, schedule with effective due dates, demo pay, agent view
-Status: Ready. Written by Claude Dec 19, 2026 from specs/07 and docs/build-phases.md Phase 4. Start only when every task in Needs is merged to main.
+Status: Done (PR pending review). Built by Claude Dec 19, 2026.
 Phase: 4
 Tier: T2          Agent: Forge
 Stories: C5, G5             Needs: T037, T015
@@ -17,9 +17,13 @@ Steps:
 4. `GET /agent/clients/{id}/policies` for my clients only: PolicyStaff, original due dates, no reward fields.
 5. Export the client policy mapper for the dashboard.
 Done when:
-- [ ] Schedule count equals term x 12; effective due date follows the status on the due date (+7, +14, +21).
-- [ ] Overdue only when the extended date has passed and the item is unpaid.
-- [ ] Agent responses contain no reward field (rewardStatus, rewardNote, reasonLabel, effectiveDueDate).
-- [ ] The authorization matrix test passes.
+- [x] Schedule count equals term x 12; effective due date follows the status on the due date (+7, +14, +21).
+- [x] Overdue only when the extended date has passed and the item is unpaid.
+- [x] Agent responses contain no reward field (rewardStatus, rewardNote, reasonLabel, effectiveDueDate).
+- [x] The authorization matrix test passes.
 Questions: (agent writes here, sets Status to Blocked and stops if the spec is silent)
-Handoff: (agent fills in: what changed, how to run checks, what is left)
+Handoff:
+- `services/core-api/src/modules/policies/`: `GET /policies`, `GET /policies/{id}`, `GET /policies/{id}/schedule` (`from`, `limit` up to 360, `total` = term x 12), `POST /policies/{id}/schedule/{itemId}/pay` (demo; Paid twice is 409), `GET /agent/clients/{id}/policies` (my clients only; PolicyStaff with original dates).
+- Effective due date = due date + extension days of the status on that due date (latest `reward_status_history` row saved on or before the date in Asia/Manila, else Bronze); days come from the `reward.rules` setting (defaults 0/7/14/21) and are 0 when `applyEffects` is false. `reasonLabel` and the policy's `rewardNote` ("Due date extended by N days. Based on your Rewards activity.", for the next unpaid premium) are client-only. Overdue = Upcoming and the effective date is before today in Manila.
+- Owns widened: `services/core-api/src/modules/dashboard/routes.ts` now fills the client dashboard's `policies`, `nextPayment`, `draftEstimates` (latest 3 not approved), `rewardStatus` and `rewardNote` from the T036 and T038 mappers, as its comment planned.
+- Checks: `npx vitest run` in services/core-api (12 files, 98 tests; 9 new) and `npx tsc --noEmit -p .`.
