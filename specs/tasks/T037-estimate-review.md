@@ -1,5 +1,5 @@
 # T037 Agent estimate review: pending list, approve into a policy, request changes
-Status: Ready. Written by Claude Dec 19, 2026 from specs/07 and docs/build-phases.md Phase 4. Start only when every task in Needs is merged to main.
+Status: Done (PR pending review). Built by Claude Dec 19, 2026.
 Phase: 4
 Tier: T1          Agent: Forge
 Stories: C4, C5             Needs: T036
@@ -16,9 +16,14 @@ Steps:
 3. `POST /agent/estimates/{id}/request-changes` with a 1 to 500 character note: Sent to ChangesRequested, note saved.
 4. Tell the client in chat: a System message "Your estimate was approved. Policy INS-xxxx." or "Your agent asked for changes to your estimate." (the note stays on the estimate).
 Done when:
-- [ ] Approving twice returns the same policy, also when two approvals race.
-- [ ] Schedule count equals term x 12; a policy exists only from an approved estimate.
-- [ ] Request changes without a note is 400; the client sees the note on the estimate.
-- [ ] Another agent's client gives 404; the authorization matrix test passes.
+- [x] Approving twice returns the same policy, also when two approvals race.
+- [x] Schedule count equals term x 12; a policy exists only from an approved estimate.
+- [x] Request changes without a note is 400; the client sees the note on the estimate.
+- [x] Another agent's client gives 404; the authorization matrix test passes.
 Questions: (agent writes here, sets Status to Blocked and stops if the spec is silent)
-Handoff: (agent fills in: what changed, how to run checks, what is left)
+Handoff:
+- `services/core-api/src/modules/estimate-review/`: `GET /agent/estimates` (default Sent; only my clients; Drafts never shown), `GET /agent/estimates/{id}`, `POST .../approve`, `POST .../request-changes` (1 to 500 character note). Staff DTO only, no reward fields.
+- Approve is one transaction: a status-guarded update locks the row, so a racing approval waits and then returns the same policy; the policy gets the next `INS-` number (from 4829; a clash between two estimates retries), product "<term>-Year Term Life", start date the first of next month in Asia/Manila, and term x 12 items due on the first of each month. The premium is recomputed at approval.
+- The client is told in chat with a System message (approved with the policy number, or changes requested); the note stays on the estimate.
+- Exports `toPolicyStaffDto` for T038.
+- Checks: `npx vitest run` in services/core-api (11 files, 89 tests; 8 new, including 4 racing approvals and two estimates approved at once) and `npx tsc --noEmit -p .`.
