@@ -1,0 +1,143 @@
+import type { FastifyPluginAsync } from 'fastify';
+import { z } from 'zod';
+import { allowRoles } from '../../access/can.js';
+import { AppError } from '../../errors.js';
+import authPlugin, { type AuthPluginOptions } from '../../plugins/auth/index.js';
+import { prisma } from '../estimates/service.js';
+
+// Admin settings routes (T048, stories F3, C2, D3, G5, A4).
+
+const DEFAULT_RATE = { baseRatePer1000: 0.7, formulaVersion: 'v1', updatedAt: new Date('2026-11-26T00:00:00Z').toISOString() };
+const DEFAULT_REWARD_RULES = {
+  dailyPoints: [
+    { minSteps: 0, points: 0 },
+    { minSteps: 5000, points: 10 },
+    { minSteps: 8000, points: 20 },
+    { minSteps: 12000, points: 30 },
+  ],
+  tiers: [
+    { status: 'Bronze', minPoints: 0, extensionDays: 0, payoutDelayDays: 0 },
+    { status: 'Silver', minPoints: 200, extensionDays: 7, payoutDelayDays: 3 },
+    { status: 'Gold', minPoints: 400, extensionDays: 14, payoutDelayDays: 5 },
+    { status: 'Platinum', minPoints: 600, extensionDays: 21, payoutDelayDays: 7 },
+  ],
+  applyEffects: true,
+};
+const DEFAULT_CLAIMS = { standardProcessingDays: 7 };
+const DEFAULT_ASSIGNMENT = { defaultMaxClients: 10 };
+
+const RateBody = z.object({ baseRatePer1000: z.number().positive().max(100) });
+const RewardRulesBody = z.object({
+  dailyPoints: z.array(z.object({ minSteps: z.number().int().min(0), points: z.number().int().min(0).max(1000) })).min(1),
+  tiers: z
+    .array(
+      z.object({
+        status: z.enum(['Bronze', 'Silver', 'Gold', 'Platinum']),
+        minPoints: z.number().int().min(0),
+        extensionDays: z.number().int().min(0).max(90),
+        payoutDelayDays: z.number().int().min(0).max(90),
+      }),
+    )
+    .length(4),
+  applyEffects: z.boolean(),
+});
+const ClaimsBody = z.object({ standardProcessingDays: z.number().int().min(1).max(60) });
+const AssignmentBody = z.object({ defaultMaxClients: z.number().int().min(1).max(100) });
+
+export function validateRewardRules(rules: z.infer<typeof RewardRulesBody>) {
+  for (let i = 1; i < rules.tiers.length; i++) {
+    if (rules.tiers[i]!.minPoints <= rules.tiers[i - 1]!.minPoints) {
+      throw new AppError('VALIDATION', 'Tier minPoints must be strictly increasing');
+    }
+  }
+}
+
+export function settingsRoutes(authOptions: AuthPluginOptions = {}): FastifyPluginAsync {
+  return async (app) => {
+    await app.register(authPlugin, authOptions);
+    const adminOnly = { preHandler: [app.authenticateUser, allowRoles('Admin')] };
+
+    app.get(
+      '/settings/estimate-rate',
+      { preHandler: [app.authenticateUser, allowRoles('Client', 'Agent', 'Manager', 'Admin')] },
+      async () => {
+        const p = await prisma();
+        const row = await p.setting.findUnique({ where: { key: 'estimate.rate' } });
+        return (row?.value as typeof DEFAULT_RATE | undefined) ?? DEFAULT_RATE;
+      },
+    );
+
+    app.put('/settings/estimate-rate', adminOnly, async (req) => {
+      const body = RateBody.parse(req.body);
+      const p = await prisma();
+      const existing = await p.setting.findUnique({ where: { key: 'estimate.rate' } });
+      const prev = (existing?.value as typeof DEFAULT_RATE | undefined) ?? DEFAULT_RATE;
+      const prevNum = Number.parseInt(prev.formulaVersion.replace(/^v/, ''), 10) || 1;
+      const next = {
+        baseRatePer1000: body.baseRatePer1000,
+        formulaVersion: `v${prevNum + 1}`,
+        updatedAt: new Date().toISOString(),
+      };
+      await p.setting.upsert({
+        where: { key: 'estimate.rate' },
+        update: { value: next, updatedByUserId: req.user!.userId },
+        create: { key: 'estimate.rate', value: next, updatedByUserId: req.user!.userId },
+      });
+      return next;
+    });
+
+    app.get('/settings/reward-rules', adminOnly, async () => {
+      const p = await prisma();
+      const row = await p.setting.findUnique({ where: { key: 'reward.rules' } });
+      return (row?.value as typeof DEFAULT_REWARD_RULES | undefined) ?? DEFAULT_REWARD_RULES;
+    });
+
+    app.put('/settings/reward-rules', adminOnly, async (req) => {
+      const body = RewardRulesBody.parse(req.body);
+      validateRewardRules(body);
+      const p = await prisma();
+      await p.setting.upsert({
+        where: { key: 'reward.rules' },
+        update: { value: body, updatedByUserId: req.user!.userId },
+        create: { key: 'reward.rules', value: body, updatedByUserId: req.user!.userId },
+      });
+      return body;
+    });
+
+    app.get('/settings/claims-processing', adminOnly, async () => {
+      const p = await prisma();
+      const row = await p.setting.findUnique({ where: { key: 'claims.processing' } });
+      return (row?.value as typeof DEFAULT_CLAIMS | undefined) ?? DEFAULT_CLAIMS;
+    });
+
+    app.put('/settings/claims-processing', adminOnly, async (req) => {
+      const body = ClaimsBody.parse(req.body);
+      const p = await prisma();
+      await p.setting.upsert({
+        where: { key: 'claims.processing' },
+        update: { value: body, updatedByUserId: req.user!.userId },
+        create: { key: 'claims.processing', value: body, updatedByUserId: req.user!.userId },
+      });
+      return body;
+    });
+
+    app.get('/settings/assignment', adminOnly, async () => {
+      const p = await prisma();
+      const row = await p.setting.findUnique({ where: { key: 'assignment.default' } });
+      return (row?.value as typeof DEFAULT_ASSIGNMENT | undefined) ?? DEFAULT_ASSIGNMENT;
+    });
+
+    app.put('/settings/assignment', adminOnly, async (req) => {
+      const body = AssignmentBody.parse(req.body);
+      const p = await prisma();
+      await p.setting.upsert({
+        where: { key: 'assignment.default' },
+        update: { value: body, updatedByUserId: req.user!.userId },
+        create: { key: 'assignment.default', value: body, updatedByUserId: req.user!.userId },
+      });
+      return body;
+    });
+  };
+}
+
+export default settingsRoutes();
