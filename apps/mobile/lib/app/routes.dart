@@ -1,6 +1,8 @@
 import 'package:dart_shared/api/dashboard/models/dashboard.dart';
 import 'package:flutter/material.dart';
 
+import '../features/agent-estimates/agent_estimates_api.dart';
+import '../features/agent-estimates/agent_estimates_screen.dart';
 import '../features/agent/agent_api.dart';
 import '../features/agent/agent_chat_screen.dart';
 import '../features/agent/agent_home_screen.dart';
@@ -56,6 +58,7 @@ class MobileRoutes {
         ),
     'client/Estimate': (context, t) => EstimateScreen(api: HttpEstimateApi(CoreApi(t.session)), waiting: t.session.user!.agentWaiting),
     'agent/Clients': (context, t) => _agentList(t, showStats: true),
+    'agent/Estimates': (context, t) => AgentEstimatesScreen(api: HttpAgentEstimatesApi(CoreApi(t.session))),
     'agent/Chats': (context, t) => _agentList(t, showStats: false),
   };
 

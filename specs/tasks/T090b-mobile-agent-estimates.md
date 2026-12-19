@@ -1,5 +1,5 @@
 # T090b Mobile agent review estimate
-Status: Ready. Written by Claude Dec 19, 2026 from specs/07 and docs/build-phases.md Phase 4. Start only when every task in Needs is merged to main.
+Status: Done (PR pending review). Built by Claude Dec 19, 2026.
 Phase: 4
 Tier: T2          Agent: Flutterby
 Stories: C4             Needs: T090a, T037
@@ -15,7 +15,10 @@ Steps:
 2. Approve shows the policy number; Request changes needs a note.
 3. No reward element.
 Done when:
-- [ ] Widget tests: note required, approve shows the number.
-- [ ] `flutter test` and `flutter analyze` pass.
+- [x] Widget tests: note required, approve shows the number.
+- [x] `flutter test` and `flutter analyze` pass.
 Questions: (agent writes here, sets Status to Blocked and stops if the spec is silent)
-Handoff: (agent fills in: what changed, how to run checks, what is left)
+Handoff:
+- `apps/mobile/lib/features/agent-estimates/`: `agent_estimates_api.dart` (plain EstimateStaff model; pending list, approve returning the policy number, request changes), `agent_estimates_screen.dart` (estimates waiting for review; detail with the breakdown; Approve disabled while it runs and then shows "Approved. Policy INS-... created."; Request changes with a 1 to 500 character note, Send note disabled when blank; the list shows a banner after approval). No reward element.
+- Registered as the agent Estimates tab in `lib/app/routes.dart`.
+- Checks: `flutter test` in apps/mobile (44 pass; 3 new) and `flutter analyze` (no errors or warnings).
