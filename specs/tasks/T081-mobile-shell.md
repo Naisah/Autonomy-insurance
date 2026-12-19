@@ -1,5 +1,5 @@
 # T081 Mobile shell: secure storage, refresh, role tabs, states
-Status: Ready. Specs 00 to 07 Approved Nov 26, 2026 (PR #2). Start only when PR #2 and every task in Needs are merged to main.
+Status: In review (PR #57, built by Claude Dec 17, 2026; commits missed the PR #56 merge). Needs a human merge (touches services/*/prisma and apps/mobile).
 Phase: 2
 Tier: T2          Agent: Flutterby
 Stories: A3, X2             Needs: T007, T009, T080

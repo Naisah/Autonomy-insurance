@@ -1,5 +1,5 @@
 # T013 Seed scripts and docs/seed-readme.md
-Status: Ready. Owns widened by the team lead on Dec 5, 2026 (project thread decision); see Questions for the answers.
+Status: In review (PR #57, built by Claude Dec 17, 2026; commits missed the PR #56 merge). Needs a human merge (touches services/*/prisma and apps/mobile).
 Phase: 1
 Tier: T3          Agent: Seedling
 Stories: X6             Needs: T010, T011, T012
