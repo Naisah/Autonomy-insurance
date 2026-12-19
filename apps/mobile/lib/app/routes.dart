@@ -12,6 +12,7 @@ import '../features/auth/auth_api.dart';
 import '../features/auth/sign_in_screen.dart';
 import '../features/chat/chat_api.dart';
 import '../features/chat/client_chat_screen.dart';
+import '../features/claims/agent_claims_screen.dart';
 import '../features/claims/claims_api.dart';
 import '../features/claims/claims_screen.dart';
 import '../features/dashboard/client_home_screen.dart';
@@ -21,6 +22,7 @@ import '../features/estimate/estimate_screen.dart';
 import '../features/policy/policy_api.dart';
 import '../features/policy/policy_screen.dart';
 import '../features/profile/profile_screen.dart';
+import '../features/sso/sso_authorizer.dart';
 import '../shared/core_api.dart';
 import '../shared/session.dart';
 import 'app_config.dart';
@@ -66,10 +68,24 @@ class MobileRoutes {
         ),
     'client/Estimate': (context, t) => EstimateScreen(api: HttpEstimateApi(CoreApi(t.session)), waiting: t.session.user!.agentWaiting),
     'client/Claims': (context, t) => ClaimsScreen(api: HttpClaimsApi(CoreApi(t.session))),
-    'client/Profile': (context, t) => ProfileScreen(api: HttpPreferencesApi(CoreApi(t.session))),
+    'client/Profile': (context, t) => ProfileScreen(
+          api: HttpPreferencesApi(CoreApi(t.session)),
+          onOpenRewards: () => Navigator.of(context).push(MaterialPageRoute<void>(
+            builder: (_) => SsoConfirmScreen(
+              user: t.session.user!,
+              codeChallenge: 'mobile-rewards-sso-challenge-43-characters-0001',
+              api: HttpSsoApi(t.session),
+              onAuthorized: (code) {
+                Navigator.of(context).pop();
+                ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Rewards SSO code: $code')));
+              },
+            ),
+          )),
+        ),
     'agent/Clients': (context, t) => _agentList(t, showStats: true),
     'agent/Estimates': (context, t) => AgentEstimatesScreen(api: HttpAgentEstimatesApi(CoreApi(t.session))),
     'agent/Chats': (context, t) => _agentList(t, showStats: false),
+    'agent/Claims': (context, t) => AgentClaimsScreen(api: HttpAgentClaimsApi(CoreApi(t.session))),
   };
 
   static Widget _agentList(TabContext t, {required bool showStats, bool unreadOnly = false}) => AgentHomeScreen(

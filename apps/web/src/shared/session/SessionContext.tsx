@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { api, onSessionExpired, refreshSession, setAccessToken } from '../api/client';
+import { navigate } from '../navigation';
 import type { Role } from './roles';
 
 // Contract User (GET /auth/me), the fields the shell needs.
@@ -86,6 +87,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     }
     setAccessToken(null);
     setState({ status: 'signed-out' });
+    navigate('/login', { replace: true });
   }, []);
 
   const setUser = useCallback((user: SessionUser) => setState({ status: 'signed-in', user }), []);
