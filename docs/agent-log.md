@@ -21,3 +21,5 @@
 | T086 mobile estimate (Phase 4 PR) | Claude | 0 | none | not recorded | (pending) |
 | T087 mobile policy (Phase 4 PR) | Claude | 0 | none | not recorded | (pending) |
 | T090b mobile agent estimates (Phase 4 PR) | Claude | 0 | none | not recorded | (pending) |
+| T042 AI assistant (Phase 5 PR) | Claude | 0 | none | not recorded | (pending) |
+| T043 AI handoff (Phase 5 PR) | Claude | 0 | none | not recorded | (pending) |
