@@ -1,6 +1,18 @@
 // core-api demo data (T013, spec 04 section 6). Run through `npm run db:reset` (prisma migrate
 // reset --force, which then runs this file). Everything here is sample data.
+import { randomBytes } from 'node:crypto';
 import { Prisma, PrismaClient } from '@prisma/client';
+
+/** uuidv7 for a given time: message ids are time-ordered (spec 04), and chat orders and pages by id. */
+function uuidv7At(d: Date): string {
+  const b = randomBytes(16);
+  const ms = BigInt(d.getTime());
+  for (let i = 0; i < 6; i++) b[i] = Number((ms >> BigInt(8 * (5 - i))) & 0xffn);
+  b[6] = (b[6]! & 0x0f) | 0x70;
+  b[8] = (b[8]! & 0x3f) | 0x80;
+  const h = b.toString('hex');
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
+}
 
 // Demo user ids. The same table is in services/auth, core-api and rewards-api prisma/seed.ts,
 // so a user has one id in all three databases (T013 step 4). Change all three together.
@@ -93,7 +105,7 @@ export async function seed(p: PrismaClient): Promise<void> {
     conv[c] = (await p.conversation.create({ data: { clientUserId: c, createdAt: at('2026-11-02T01:00:00Z') } })).id;
   }
   const say = (c: string, sender: string | null, body: string, when: string, kind: 'Text' | 'System' = 'Text') =>
-    p.message.create({ data: { conversationId: conv[c]!, senderUserId: sender, kind, body, createdAt: at(when) } });
+    p.message.create({ data: { id: uuidv7At(at(when)), conversationId: conv[c]!, senderUserId: sender, kind, body, createdAt: at(when) } });
   await say(U.elena, null, 'Maya Santos is your agent.', '2026-11-02T01:00:00Z', 'System');
   await say(U.elena, U.elena, 'Hi Maya! I sent my estimate for the 20-year plan.', '2026-11-03T02:10:00Z');
   await say(U.elena, U.maya, 'Thanks Elena, I approved it. Your policy number is INS-4829.', '2026-11-03T02:40:00Z');
