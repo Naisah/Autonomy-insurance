@@ -10,3 +10,8 @@ environment:
 dev_dependencies:
   flutter_test:
     sdk: flutter
+  swagger_parser: ^2.4.0
+dependencies:
+  dio: ^5.11.1
+  flutter:
+    sdk: flutter

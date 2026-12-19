@@ -1,2 +1,6 @@
 # The repository root's Python gitignore excludes every directory named lib.
 !/lib/
+
+# A package does not commit its lock file.
+pubspec.lock
+.dart_tool/
