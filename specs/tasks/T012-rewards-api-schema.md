@@ -1,5 +1,5 @@
 # T012 rewards-api Prisma schema and first migration
-Status: In review (PR opened by Atlas, Nov 29, 2026).
+Status: Done. Merged to main (PR #33, Atlas) Dec 4, 2026. Marked Done by Atlas Dec 4, 2026.
 Phase: 1
 Tier: T2          Agent: Atlas
 Stories: G2 to G4             Needs: T005
