@@ -1,0 +1,34 @@
+# Demo Reset & Presenter Script (`T111`)
+
+## 1. One-Command Reset
+Run from the repository root (stop any running Node dev servers first on Windows so Prisma files are not locked):
+```powershell
+.\scripts\demo-reset.ps1
+```
+This starts Postgres via `docker compose up -d postgres` and runs `npm run db:reset` across `auth`, `core-api`, and `rewards-api` using the seed accounts in [seed-readme.md](seed-readme.md).
+
+## 2. Start Services (separate terminals)
+1. `cd services/auth; npx tsx src/server.ts` (port `4001`)
+2. `cd services/core-api; npx tsx --env-file=.env src/server.ts` (port `4002`)
+3. `cd services/rewards-api; npx tsx src/server.ts` (port `4003`)
+4. `cd apps/web; npm run dev` (port `5173`)
+
+## 3. End-to-End Demo Script
+1. **Client Sign-in & Chat (Web + Mobile)**:
+   - Sign in as a seeded Client (e.g., Elena Rostova).
+   - Open **Chat**, send a message, and see it arrive in the Agent's desk in real time.
+2. **AI Assistant & Handoff**:
+   - Open `/client/assistant`, ask *"What is a beneficiary?"*, then click **Talk to my agent** and show the single summary message in the Agent chat.
+3. **Estimate → Policy**:
+   - Open **Estimate**, adjust age/coverage/term (live premium updates with zero network calls and no discount line), and click **Send to agent**.
+   - Sign in as the Client's Agent, open **Estimates**, and click **Approve** to generate the active policy and 12-month payment schedule.
+4. **Rewards App (SSO & Extension)**:
+   - Open **Autonomy Rewards**, sign in via SSO (or seeded client), generate/record steps to reach Silver/Gold, and click **Close period now (Demo)** so the sync chip turns **Synced**.
+   - Return to the Client's **Policy** screen and show the extended effective due date (`"Based on your Rewards activity"`).
+5. **Claims**:
+   - Client files a claim on `/client/claims` and submits it.
+   - Agent reviews on `/agent/claims` (note: zero reward fields or payout date shown to the agent) and approves it.
+   - Client sees the computed `payoutDueDate` on their claim details.
+6. **Manager & Admin**:
+   - Agent escalates a chat; Manager views `/manager`, resolves or reassigns the client within the team.
+   - Admin opens `/admin`, creates a new Agent account (temporary password shown once), and updates `standardProcessingDays`.
