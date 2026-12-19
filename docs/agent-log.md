@@ -9,3 +9,6 @@
 | T062 web client dashboard (Phase 3 PR) | Claude | 0 | none | not recorded | (pending) |
 | T063 web client chat (Phase 3 PR) | Claude | 0 | none | not recorded | (pending) |
 | T068 web agent desk (Phase 3 PR) | Claude | 0 | none | not recorded | (pending) |
+| T084 mobile client dashboard (Phase 3 mobile PR) | Claude | 0 | none | not recorded | (pending) |
+| T085a mobile client chat (Phase 3 mobile PR) | Claude | 0 | none | not recorded | (pending) |
+| T090a mobile agent home (Phase 3 mobile PR) | Claude | 0 | none | not recorded | (pending) |
