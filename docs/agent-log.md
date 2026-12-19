@@ -3,3 +3,12 @@
 | Task | Agent | Review rounds | What went wrong | Minutes | Reviewed by (agent, human) |
 |---|---|---|---|---|---|
 | T020 register and login (PR #29) | Forge | 1 (approve comments, no change requests) | contract:check not run (spectral missing locally); Prisma store not tested against Postgres; log rows left to Scribe | not recorded | Lens, Security (agent); Naisah (human, merged) |
+| T033 chat REST (Phase 3 PR) | Claude | 0 | Matrix test read only flat route lines; fixed | not recorded | (pending) |
+| T034 chat Socket.IO (Phase 3 PR) | Claude | 0 | core-api had no root CORS for browser preflights; found by the live browser test and fixed | not recorded | (pending) |
+| T039 dashboard (Phase 3 PR) | Claude | 0 | none | not recorded | (pending) |
+| T062 web client dashboard (Phase 3 PR) | Claude | 0 | none | not recorded | (pending) |
+| T063 web client chat (Phase 3 PR) | Claude | 0 | none | not recorded | (pending) |
+| T068 web agent desk (Phase 3 PR) | Claude | 0 | none | not recorded | (pending) |
+| T084 mobile client dashboard (Phase 3 mobile PR) | Claude | 0 | none | not recorded | (pending) |
+| T085a mobile client chat (Phase 3 mobile PR) | Claude | 0 | none | not recorded | (pending) |
+| T090a mobile agent home (Phase 3 mobile PR) | Claude | 0 | none | not recorded | (pending) |

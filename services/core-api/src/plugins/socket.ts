@@ -7,9 +7,11 @@ declare module 'fastify' {
   }
 }
 
-/** Placeholder: Socket.IO is registered with no events yet (chat tasks add them). */
+/** Socket.IO on the core-api port, path /socket.io. Events live in modules/chat-socket (T034). */
 export default fp(async (app) => {
-  const io = new Server(app.server, { cors: { origin: false } });
+  // The web app runs on another origin in dev (CORS_ORIGIN, exact match, as for REST).
+  const origin = process.env.CORS_ORIGIN;
+  const io = new Server(app.server, { cors: { origin: origin ? [origin] : false } });
   app.decorate('io', io);
   app.addHook('onClose', async () => {
     await new Promise<void>((resolve) => io.close(() => resolve()));
