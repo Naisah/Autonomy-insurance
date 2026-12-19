@@ -1,0 +1,12 @@
+# Generates the Dart API client from the shared contract (T080, decision Q7: pure-Dart
+# swagger_parser). Plain models and a standalone Dio client: no build_runner step.
+# Regenerate with tool/generate_api.sh.
+swagger_parser:
+  schema_path: ../contracts/openapi.yaml
+  output_directory: lib/api
+  generation:
+    root_api_class_name: AutonomyApi
+    http_client: dio
+    serializer: plain
+    generate_docs: true
+    page_width: 100
