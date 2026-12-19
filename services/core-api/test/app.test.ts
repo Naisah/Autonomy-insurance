@@ -49,8 +49,8 @@ describe('core-api scaffold', () => {
     await app.close();
   });
 
-  it('Socket.IO plugin loads and accepts a connection', async () => {
-    const app = await buildApp();
+  it('Socket.IO plugin loads and accepts a connection (no chat module loaded)', async () => {
+    const app = await buildApp({ modulesDir: fixtures });
     await app.listen({ port: 0, host: '127.0.0.1' });
     expect(app.io).toBeDefined();
     const port = (app.server.address() as { port: number }).port;
