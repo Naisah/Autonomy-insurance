@@ -1,5 +1,5 @@
 # T009 Design tokens for web and Flutter
-Status: Done for web; Flutter part written but not run (no Flutter SDK in the build container). Built by Claude Dec 17, 2026.
+Status: In review. Web part merged (PR #56, Dec 17, 2026); the Flutter widget test for the sample component is in PR #57. Done when #57 merges and `flutter test` passes in packages/dart_shared.
 Phase: 1
 Tier: T3          Agent: Pixel
 Stories: X5, X7             Needs: T006, T007

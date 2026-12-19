@@ -1,5 +1,5 @@
 # T080 dart_shared: generated client, models, token storage, premium
-Status: Ready. Owns widened by the team lead on Dec 5, 2026 (project thread decision); see Questions for the answers.
+Status: In review (PR #57, built by Claude Dec 17, 2026; commits missed the PR #56 merge). Needs a human merge (touches services/*/prisma and apps/mobile).
 Phase: 2
 Tier: T2          Agent: Flutterby
 Stories: C2, X3             Needs: T007, T001, T002, T014

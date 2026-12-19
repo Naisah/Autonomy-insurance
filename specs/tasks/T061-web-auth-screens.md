@@ -1,5 +1,5 @@
 # T061 Web landing, login and register
-Status: Done (PR pending review). Built by Claude Dec 17, 2026.
+Status: Done. Merged to main (PR #56, built by Claude for Forge/Pixel) Dec 17, 2026. Marked Done by Atlas Dec 19, 2026.
 Phase: 2
 Tier: T2          Agent: Pixel
 Stories: A1             Needs: T060, T020

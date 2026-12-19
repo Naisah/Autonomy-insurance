@@ -1,5 +1,5 @@
 # T026 Agent assignment and waiting queue
-Status: Done (PR pending review). Built by Claude Dec 17, 2026.
+Status: Done. Merged to main (PR #56, built by Claude for Forge/Pixel) Dec 17, 2026. Marked Done by Atlas Dec 19, 2026.
 Phase: 2
 Tier: T1          Agent: Forge
 Stories: A1, A4             Needs: T022, T023
