@@ -1,5 +1,5 @@
 # T065 Web client estimate
-Status: Ready. Written by Claude Dec 19, 2026 from specs/07 and docs/build-phases.md Phase 4. Start only when every task in Needs is merged to main.
+Status: Done (PR pending review). Built by Claude Dec 19, 2026.
 Phase: 4
 Tier: T2          Agent: Pixel
 Stories: C1, C2, C3, C4             Needs: T060, T036, T002
@@ -14,8 +14,11 @@ Steps:
 2. Save draft, past estimates list with status chips, reopen, edit (Draft or Changes requested), duplicate; show the agent note.
 3. Send to agent, disabled with "You're waiting for an agent" while waiting.
 Done when:
-- [ ] The local premium equals the server preview for every vector.
-- [ ] No discount anywhere; Send disabled while waiting.
-- [ ] `npx vitest run` and `npx tsc -b` pass in apps/web.
+- [x] The local premium equals the server preview for every vector.
+- [x] No discount anywhere; Send disabled while waiting.
+- [x] `npx vitest run` and `npx tsc -b` pass in apps/web.
 Questions: (agent writes here, sets Status to Blocked and stops if the spec is silent)
-Handoff: (agent fills in: what changed, how to run checks, what is left)
+Handoff:
+- `apps/web/src/features/client-estimate/`: `premium.ts` (live premium from `packages/contracts/src/premium.ts`, the same breakdown split as core-api, range messages matching the server's `fields`), `EstimatePage.tsx` (inputs, live premium and breakdown with no discount line, save draft, past estimates with status chips, reopen, edit only in Draft or Changes requested, the agent's note, duplicate, Send to agent disabled with "You're waiting for an agent" while waiting), `route.ts` (`/client/estimate`, already in the client nav).
+- The local premium equals the expected value of every shared vector; core-api's T036 test checks the server preview against the same vectors, so the two agree.
+- Checks: `npx vitest run src/features/client-estimate` (9 tests) and `npx tsc -b` in apps/web.
