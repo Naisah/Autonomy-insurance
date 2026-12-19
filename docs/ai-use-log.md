@@ -19,3 +19,8 @@
 | 2026-12-17 | Claude | T081 mobile shell (apps/mobile/lib/app, lib/shared) | Secure token storage, refresh-once session, role tabs, expired and 403 states, 6 widget tests | (pending) |
 | 2026-12-17 | Claude | T083 mobile sign-in and register (apps/mobile/lib/features/auth) | Screens from Stitch with generic error, lockout countdown, weak-password hint, 8 widget tests | (pending) |
 | 2026-12-17 | Claude | T013 seed data (services/*/prisma/seed.ts, docs/seed-readme.md) | Demo data for every role and state with self-checks, same ids across three databases | (pending) |
+| 2026-12-19 | Claude | Phase 3 task files (specs/tasks T033, T034, T039, T062, T063, T068, T084, T085a, T090a) | Written from specs/07 and docs/build-phases.md Phase 3 | (pending) |
+| 2026-12-19 | Claude | T033 chat REST (services/core-api/src/modules/chat) | Conversations, history paging 30, send with dedupe, read and unread, uuidv7 ids, 12 tests; matrix test parser fixed for nested routes | (pending) |
+| 2026-12-19 | Claude | T034 chat Socket.IO (services/core-api/src/modules/chat-socket, modules/_cors) | Handshake auth, join re-check, persist then emit, ack, access_revoked sweep, root CORS preflight fix, 10 tests | (pending) |
+| 2026-12-19 | Claude | T039 dashboard (services/core-api/src/modules/dashboard) | One route, four role shapes, counts match lists, no reward fields, 7 tests | (pending) |
+| 2026-12-19 | Claude | T062, T063, T068 web client dashboard, client chat, agent desk (apps/web/src/features) | Dashboard cards and empty states, live chat with offline queue, agent client list and availability; 21 unit tests and a live two-browser Playwright test | (pending) |
