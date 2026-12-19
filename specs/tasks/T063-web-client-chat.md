@@ -1,5 +1,5 @@
 # T063 Web client chat: agent tab, live, paging, reconnect
-Status: Ready. Written by Claude Dec 19, 2026 from specs/07 and docs/build-phases.md Phase 3. Start only when every task in Needs is merged to main.
+Status: Done (PR pending review). Built by Claude Dec 19, 2026.
 Phase: 3
 Tier: T2          Agent: Pixel
 Stories: B1, B3             Needs: T060, T034
@@ -19,9 +19,13 @@ Steps:
 4. Composer: 1 to 2,000 characters, empty cannot send; optimistic message with `clientMessageId`; queue while offline, "Reconnecting" banner, resend with the same id.
 5. Waiting client: input disabled with "You're waiting for an agent".
 Done when:
-- [ ] Playwright: two browsers (client and agent) exchange messages live.
-- [ ] Unit test: a resend after reconnect uses the same `clientMessageId`.
-- [ ] Waiting state disables the input.
-- [ ] `npm test` and `npm run build` pass.
+- [ ] Playwright: two browsers (client and agent) exchange messages live (waits for T013 seed data; see Handoff).
+- [x] Unit test: a resend after reconnect uses the same `clientMessageId`.
+- [x] Waiting state disables the input.
+- [x] `npm test` and `npm run build` pass.
 Questions: (agent writes here, sets Status to Blocked and stops if the spec is silent)
-Handoff: (agent fills in: what changed, how to run checks, what is left)
+Handoff:
+- Changed: `apps/web/src/features/chat-core/` (socket.ts: one Socket.IO connection per page with the current access token, one refresh on an UNAUTHORIZED handshake, a test factory; useChat.ts: history 30 per page with the before cursor, live `message:new`, optimistic send keyed by `clientMessageId`, an in-order offline queue resent with the same id after reconnect or a lost ack, read position, `access_revoked`; ChatView.tsx: message list with Load older and scroll-up paging, composer with the 2,000 limit and counter, Enter to send, reconnecting banner, disabled reason). `apps/web/src/features/client-chat/` (route `/client/chat`, Agent tab and a disabled AI tab until T064, waiting state). 10 unit tests with a fake socket.
+- New dependency: `socket.io-client` in apps/web, the chat transport the contract names.
+- Checks: in apps/web `npx vitest run` (41 tests), `npx tsc -b`, `npx vite build`. The server side of the live exchange (under 2 s, one message after a resend) is covered by T034's tests on a real socket server.
+- Left: the Playwright two-browser check needs seeded users and the running services (T013 seed data is not merged yet), so it is not written. Attachments come in T063b, the AI tab in T064.
