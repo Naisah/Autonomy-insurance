@@ -1,5 +1,5 @@
 # T086 Mobile estimate
-Status: Ready. Written by Claude Dec 19, 2026 from specs/07 and docs/build-phases.md Phase 4. Start only when every task in Needs is merged to main.
+Status: Done (PR pending review). Built by Claude Dec 19, 2026.
 Phase: 4
 Tier: T2          Agent: Flutterby
 Stories: C1, C2, C3, C4             Needs: T081, T036, T080
@@ -14,7 +14,10 @@ Steps:
 1. Inputs, live premium from dart_shared, breakdown with no discount.
 2. Save, list, edit, duplicate, send; Send disabled while waiting.
 Done when:
-- [ ] Widget tests: live premium equals the vectors; Send disabled while waiting.
-- [ ] `flutter test` and `flutter analyze` pass.
+- [x] Widget tests: live premium equals the vectors; Send disabled while waiting.
+- [x] `flutter test` and `flutter analyze` pass.
 Questions: (agent writes here, sets Status to Blocked and stops if the spec is silent)
-Handoff: (agent fills in: what changed, how to run checks, what is left)
+Handoff:
+- `apps/mobile/lib/features/estimate/`: `estimate_api.dart` (plain Estimate model, breakdown on the device from `dart_shared` premium with the same split as core-api, range messages matching the server's `fields`, `HttpEstimateApi` for list, create, update, duplicate and send), `estimate_screen.dart` (inputs, live premium and breakdown with no discount line, save draft, past estimates with chips, reopen, edit only in Draft or Changes requested with the agent's note, duplicate, Send to agent disabled while waiting).
+- Registered as the client Estimate tab in `lib/app/routes.dart` (one line plus imports).
+- Checks: `flutter test` in apps/mobile (37 pass; 5 new, including every shared vector) and `flutter analyze` (no errors or warnings; only the existing material.dart deprecation infos).

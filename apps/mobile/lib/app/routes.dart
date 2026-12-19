@@ -10,6 +10,8 @@ import '../features/chat/chat_api.dart';
 import '../features/chat/client_chat_screen.dart';
 import '../features/dashboard/client_home_screen.dart';
 import '../features/dashboard/dashboard_api.dart';
+import '../features/estimate/estimate_api.dart';
+import '../features/estimate/estimate_screen.dart';
 import '../shared/core_api.dart';
 import '../shared/session.dart';
 import 'app_config.dart';
@@ -47,6 +49,7 @@ class MobileRoutes {
           rest: HttpChatRest(CoreApi(t.session)),
           transport: () => SocketChatTransport(t.session),
         ),
+    'client/Estimate': (context, t) => EstimateScreen(api: HttpEstimateApi(CoreApi(t.session)), waiting: t.session.user!.agentWaiting),
     'agent/Clients': (context, t) => _agentList(t, showStats: true),
     'agent/Chats': (context, t) => _agentList(t, showStats: false),
   };
