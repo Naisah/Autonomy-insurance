@@ -27,3 +27,4 @@
 | T085b mobile AI tab (Phase 5 AI tabs PR) | Antigravity | 0 | Initial test compile failed on ChatRest/SessionUser signatures; fixed | not recorded | (pending) |
 | Phase 6 Rewards (T024b, T044, T045, T050-T053, T091, T100, T102, T103) | Antigravity | 0 | Fixed test PrismaLike/DirectoryLookup/titleMedium issues during verification | not recorded | (pending) |
 | Phase 7 Claims, Manager, Admin, Biometrics | Antigravity | 0 | Aligned ClaimStatus/ClaimType enums and /manager/team schema with Prisma & OpenAPI | not recorded | (pending) |
+| Phase 8 Hardening and demo (T110, T111, T112, T120) | Antigravity | 0 | Playwright browser binary not installed locally; matrix & static security checks passed | not recorded | (pending) |
