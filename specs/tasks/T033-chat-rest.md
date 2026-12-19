@@ -1,5 +1,5 @@
 # T033 Chat REST: conversations, history, send, read
-Status: Ready. Written by Claude Dec 19, 2026 from specs/07 and docs/build-phases.md Phase 3. Start only when every task in Needs is merged to main.
+Status: Done (PR pending review). Built by Claude Dec 19, 2026.
 Phase: 3
 Tier: T2          Agent: Forge
 Stories: B1, B2, B3             Needs: T032, T011, T014
@@ -21,11 +21,16 @@ Steps:
 6. Export the service functions (load and check a conversation, send, mark read, DTO mapping) and an event hook so T034 and T033b reuse them and REST sends reach the socket room.
 7. Never log message text.
 Done when:
-- [ ] A client cannot read another client's conversation (404).
-- [ ] Reassignment: the new agent sees the full history, the old agent is denied (403 or 404 as the access module decides, A5).
-- [ ] A waiting client gets NO_AGENT_ASSIGNED on send; reading still works.
-- [ ] A repeated `clientMessageId` stores one message.
-- [ ] History pages by 30 with `hasMore`; unread counts match after read.
-- [ ] Admin gets 403 on every chat route; the authorization matrix test passes.
+- [x] A client cannot read another client's conversation (404).
+- [x] Reassignment: the new agent sees the full history, the old agent is denied (403 or 404 as the access module decides, A5).
+- [x] A waiting client gets NO_AGENT_ASSIGNED on send; reading still works.
+- [x] A repeated `clientMessageId` stores one message.
+- [x] History pages by 30 with `hasMore`; unread counts match after read.
+- [x] Admin gets 403 on every chat route; the authorization matrix test passes.
 Questions: (agent writes here, sets Status to Blocked and stops if the spec is silent)
-Handoff: (agent fills in: what changed, how to run checks, what is left)
+Handoff:
+- Changed: `src/modules/chat/` (routes.ts for the five Chat operations; service.ts with openConversation, sendMessage, markRead, history, listConversations, summary and DTO mapping, exported for T034, T033b and T043; events.ts, an in-process `chatEvents` bus that every message writer emits on; uuid.ts, uuidv7 message ids). `test/chat/` (12 tests on Postgres; helpers.ts is shared with the T034 and T039 tests).
+- Widened (Claude): `test/matrix/matrix.test.ts` now rebuilds full paths from Fastify's route tree. The old parser read only flat lines, so nested chat routes looked like routes without x-roles. Test-only change.
+- Choices inside the spec: the conversation is created on first use (client or agent list). After reassignment the old agent gets 404, as the access module decides (A5). The agent list is sorted by last activity and its cursor is an offset. Unread counts messages after the read position not sent by the viewer (System messages count).
+- Checks: `docker compose up -d postgres`, then in services/core-api `npx vitest run` (54 tests) and `npx tsc --noEmit -p .`.
+- Left: escalate, resolve and reassign routes are T035.
