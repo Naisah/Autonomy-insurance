@@ -33,3 +33,4 @@
 | 2026-12-19 | Claude | Session handoff note (docs/handoff-2026-12-19.md) | Done, in progress, next steps, open Gemini key question, known issues | (pending) |
 | 2026-12-20 | Antigravity | T064 web AI tab (apps/web/src/features/client-ai) | AiChat component, /client/assistant route, handoff, 429/503 handling, clear confirm, 6 unit tests | (pending) |
 | 2026-12-20 | Antigravity | T085b mobile AI tab (apps/mobile/lib/features/ai-chat, app/routes.dart) | HttpAiApi, AiChatScreen, ClientChatTabs two-segment switcher in routes.dart, 5 widget tests | (pending) |
+| 2026-12-20 | Antigravity | Phase 6 Rewards (T024b, T044, T045, T050-T053, T091, T100, T102, T103) | Auth SSO with PKCE, core-api reward intake & effects, rewards-api steps/summary/outbox, mobile SSO authorizer, Rewards Flutter app (sign-in, home, status); unit & widget tests pass | (pending) |

@@ -1,0 +1,158 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:rewards/features/auth/pkce.dart';
+import 'package:rewards/features/auth/rewards_session.dart';
+import 'package:rewards/features/home/rewards_home_screen.dart';
+import 'package:rewards/features/rewards_api.dart';
+import 'package:rewards/features/status/rewards_status_screen.dart';
+import 'package:rewards/main.dart';
+
+class _FakeAuthApi implements RewardsAuthApi {
+  String role = 'Client';
+  bool failMe = false;
+  bool failRefresh = false;
+
+  @override
+  Future<RewardsTokenPair> exchangeSso({required String code, required String codeVerifier}) async => RewardsTokenPair(
+        accessToken: 'acc-1',
+        refreshToken: 'ref-1',
+        user: RewardsUserInfo(id: 'u1', fullName: 'Elena Rostova', role: role),
+      );
+
+  @override
+  Future<RewardsTokenPair> login({required String email, required String password}) async => RewardsTokenPair(
+        accessToken: 'acc-1',
+        refreshToken: 'ref-1',
+        user: RewardsUserInfo(id: 'u1', fullName: 'Elena Rostova', role: role),
+      );
+
+  @override
+  Future<({String accessToken, String refreshToken})> refresh(String refreshToken) async {
+    if (failRefresh) throw const RewardsUnauthorized();
+    return (accessToken: 'acc-2', refreshToken: 'ref-2');
+  }
+
+  @override
+  Future<RewardsUserInfo> me(String accessToken) async {
+    if (failMe) throw const RewardsUnauthorized();
+    return RewardsUserInfo(id: 'u1', fullName: 'Elena Rostova', role: role);
+  }
+
+  @override
+  Future<void> logout(String accessToken) async {}
+}
+
+class _FakeRewardsApi implements RewardsApi {
+  StepDay currentToday = const StepDay(day: '2026-12-20', steps: 0, points: 0, source: 'Sensor', locked: false);
+  RewardSummary currentSummary = const RewardSummary(
+    period: '2026-12',
+    points: 0,
+    status: 'Bronze',
+    nextLevel: 'Silver',
+    pointsToNextLevel: 200,
+    todayPoints: 0,
+    syncStatus: 'Pending',
+  );
+  RewardEffect currentEffect = const RewardEffect(
+    rewardStatus: 'Bronze',
+    extensionDays: 0,
+    payoutDelayDays: 0,
+    applyEffects: true,
+    rewardNote: 'Bronze level has no due-date extension or payout delay. Reach Silver (200 points) for 7 extra days.',
+  );
+  bool lockDay = false;
+
+  @override
+  Future<StepDay> today() async => currentToday;
+
+  @override
+  Future<StepDay> recordSteps(int steps, {String source = 'Sensor'}) async {
+    if (lockDay) throw const LockedDayException();
+    final pts = steps >= 12000 ? 30 : steps >= 8000 ? 20 : steps >= 5000 ? 10 : 0;
+    currentToday = StepDay(day: '2026-12-20', steps: steps, points: pts, source: source, locked: false);
+    currentSummary = RewardSummary(
+      period: '2026-12',
+      points: pts,
+      status: 'Bronze',
+      nextLevel: 'Silver',
+      pointsToNextLevel: 200 - pts,
+      todayPoints: pts,
+      syncStatus: 'Synced',
+    );
+    return currentToday;
+  }
+
+  @override
+  Future<RewardSummary> summary() async => currentSummary;
+
+  @override
+  Future<RewardEffect> effect() async => currentEffect;
+
+  @override
+  Future<RewardSummary> sampleSteps({String targetLevel = 'Gold'}) async => currentSummary;
+
+  @override
+  Future<RewardSummary> closePeriod() async => currentSummary;
+}
+
+void main() {
+  test('PKCE challenge is valid base64url S256', () {
+    final v = generateCodeVerifier();
+    final c = codeChallengeS256(v);
+    expect(v.length, 64);
+    expect(c.length, 43);
+    expect(c.contains('='), isFalse);
+  });
+
+  testWidgets('T100: non-client sees Client only; parent logout returns to sign-in on resume', (tester) async {
+    final auth = _FakeAuthApi()..role = 'Agent';
+    final session = RewardsSessionController(auth);
+    final api = _FakeRewardsApi();
+
+    await tester.pumpWidget(AutonomyRewardsApp(session: session, api: api));
+    await session.completeSso(code: 'c1', codeVerifier: 'v' * 43);
+    await tester.pumpAndSettle();
+    expect(find.text('Client only'), findsOneWidget);
+
+    auth.role = 'Client';
+    await session.completeSso(code: 'c2', codeVerifier: 'v' * 43);
+    await tester.pumpAndSettle();
+    expect(find.text('0 steps'), findsOneWidget);
+
+    auth.failMe = true;
+    auth.failRefresh = true;
+    await session.checkOnResume();
+    await tester.pumpAndSettle();
+    expect(find.text('Sign in'), findsOneWidget);
+  });
+
+  testWidgets('T102: records steps, shows locked day error, no custom goal', (tester) async {
+    final api = _FakeRewardsApi();
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: RewardsHomeScreen(api: api))));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('custom goal'), findsNothing);
+    await tester.enterText(find.byKey(const Key('steps-input')), '8500');
+    await tester.tap(find.byKey(const Key('record-steps')));
+    await tester.pumpAndSettle();
+    expect(find.text('8500 steps'), findsOneWidget);
+    expect(find.textContaining('20 pts today'), findsOneWidget);
+
+    api.lockDay = true;
+    await tester.enterText(find.byKey(const Key('steps-input')), '9000');
+    await tester.tap(find.byKey(const Key('record-steps')));
+    await tester.pumpAndSettle();
+    expect(find.text('This day is locked after midnight.'), findsOneWidget);
+  });
+
+  testWidgets('T103: status screen shows Bronze when empty, effect text, and sync chip', (tester) async {
+    final api = _FakeRewardsApi();
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: RewardsStatusScreen(api: api))));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('status-level')), findsOneWidget);
+    expect(find.text('Bronze'), findsOneWidget);
+    expect(find.text('Pending'), findsOneWidget);
+    expect(find.textContaining('Reach Silver (200 points)'), findsOneWidget);
+  });
+}
