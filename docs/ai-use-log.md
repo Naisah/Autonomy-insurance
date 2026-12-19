@@ -15,3 +15,8 @@
 | 2026-12-17 | Claude | T009 design tokens (apps/web/src/theme, packages/dart_shared/lib/theme, tailwind config) | One token source list for web and Flutter with a drift test; Flutter not compiled here | (pending) |
 | 2026-12-17 | Claude | T060 web shell (apps/web/src/app, src/shared, e2e/shell.spec.ts) | Guarded routes per role, refresh-once API client, 403/expired/toast/skeleton states, 17 unit and 5 Playwright tests | (pending) |
 | 2026-12-17 | Claude | T061 web landing, login, register (apps/web/src/features/landing, auth) | Screens from Stitch with lockout countdown, weak-password hint, 409 and change-password flow, 9 tests | (pending) |
+| 2026-12-19 | Claude | Phase 3 task files (specs/tasks T033, T034, T039, T062, T063, T068, T084, T085a, T090a) | Written from specs/07 and docs/build-phases.md Phase 3 | (pending) |
+| 2026-12-19 | Claude | T033 chat REST (services/core-api/src/modules/chat) | Conversations, history paging 30, send with dedupe, read and unread, uuidv7 ids, 12 tests; matrix test parser fixed for nested routes | (pending) |
+| 2026-12-19 | Claude | T034 chat Socket.IO (services/core-api/src/modules/chat-socket, modules/_cors) | Handshake auth, join re-check, persist then emit, ack, access_revoked sweep, root CORS preflight fix, 10 tests | (pending) |
+| 2026-12-19 | Claude | T039 dashboard (services/core-api/src/modules/dashboard) | One route, four role shapes, counts match lists, no reward fields, 7 tests | (pending) |
+| 2026-12-19 | Claude | T062, T063, T068 web client dashboard, client chat, agent desk (apps/web/src/features) | Dashboard cards and empty states, live chat with offline queue, agent client list and availability; 21 unit tests and a live two-browser Playwright test | (pending) |

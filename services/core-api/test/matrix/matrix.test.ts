@@ -112,12 +112,20 @@ describe.skipIf(!reachable)('authorization matrix (generated from x-roles)', () 
     const { buildApp } = await import('../../src/app.js');
     app = await buildApp();
     await app.ready();
+    // printRoutes is a tree: a child line holds only its own segment, so rebuild full paths from
+    // the indentation (4 characters per level).
+    const stack: string[] = [];
     registered = app
       .printRoutes({ commonPrefix: false })
       .split('\n')
       .flatMap((line) => {
-        const m = /(\/\S*) \(([^)]+)\)/.exec(line);
-        return m ? m[2]!.split(',').map((method) => ({ method: method.trim(), url: m[1]! })) : [];
+        const m = /^(.*?)[├└]── (\/\S*)(?: \(([^)]+)\))?$/.exec(line);
+        if (!m) return [];
+        const depth = m[1]!.length / 4;
+        stack.length = depth;
+        stack.push(m[2]!);
+        const url = stack.join('');
+        return m[3] ? m[3].split(',').map((method) => ({ method: method.trim(), url })) : [];
       });
   }, 120_000);
 
