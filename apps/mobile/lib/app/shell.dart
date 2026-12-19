@@ -36,7 +36,7 @@ class AppShell extends StatelessWidget {
                 ),
               );
             }
-            return RoleTabs(user: user, tabs: tabs, onSignOut: session.signOut);
+            return RoleTabs(user: user, tabs: tabs, onSignOut: session.signOut, session: session);
         }
       },
     );
@@ -44,7 +44,8 @@ class AppShell extends StatelessWidget {
 }
 
 class RoleTabs extends StatefulWidget {
-  const RoleTabs({super.key, required this.user, required this.tabs, required this.onSignOut});
+  const RoleTabs({super.key, required this.user, required this.tabs, required this.onSignOut, required this.session});
+  final SessionController session;
   final SessionUser user;
   final List<TabSpec> tabs;
   final VoidCallback onSignOut;
@@ -55,6 +56,11 @@ class RoleTabs extends StatefulWidget {
 
 class _RoleTabsState extends State<RoleTabs> {
   int index = 0;
+
+  void _goTo(String label) {
+    final i = widget.tabs.indexWhere((t) => t.label == label);
+    if (i >= 0) setState(() => index = i);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -78,7 +84,7 @@ class _RoleTabsState extends State<RoleTabs> {
                 style: AppText.bodySm.copyWith(color: AppColors.onSecondaryContainer),
               ),
             ),
-          Expanded(child: MobileRoutes.tab(context, widget.user.role, tab.label)),
+          Expanded(child: MobileRoutes.tab(context, widget.user.role, tab.label, TabContext(session: widget.session, goTo: _goTo))),
         ],
       ),
       bottomNavigationBar: NavigationBar(
