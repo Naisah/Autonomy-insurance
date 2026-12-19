@@ -1,5 +1,5 @@
 # T043 AI handoff to the agent
-Status: Ready. Written by Claude Dec 19, 2026 from specs 02 E2 and 03 section 10.
+Status: Done (PR pending review). Built by Claude Dec 19, 2026.
 Phase: 5
 Tier: T2          Agent: Forge
 Stories: E2             Needs: T042, T033
@@ -15,7 +15,9 @@ Steps:
 2. The agent sees only the summary, never the AI transcript. A waiting client still gets the summary (it waits in the conversation); the response says `agentStatus`.
 3. Reset `unknown_count` after a handoff.
 Done when:
-- [ ] Tests: one Handoff message in the client's conversation, readable by the assigned agent, no AI transcript reachable by staff, waiting client gets `agentStatus: Waiting`.
-- [ ] `npx vitest run` and `npx tsc --noEmit -p .` pass in services/core-api.
+- [x] Tests: one Handoff message in the client's conversation, readable by the assigned agent, no AI transcript reachable by staff, waiting client gets `agentStatus: Waiting`.
+- [x] `npx vitest run` and `npx tsc --noEmit -p .` pass in services/core-api.
 Questions: (agent writes here, sets Status to Blocked and stops if the spec is silent)
-Handoff: (agent fills in: what changed, how to run checks, what is left)
+Handoff:
+- `services/core-api/src/modules/ai/handoff.ts` and the `POST /ai/conversation/handoff` line in `routes.ts`: one Handoff message with no sender, listing the client's last questions (up to 6 messages, each cut to 200 characters), pushed live through the chat event bus. The AI answers are never copied, and staff get 403 on the AI routes. A waiting client gets the message queued in their conversation and `agentStatus: Waiting`. `unknown_count` resets.
+- Checks: `npx vitest run` in services/core-api (14 files, 111 tests; 3 new) and `npx tsc --noEmit -p .`.
