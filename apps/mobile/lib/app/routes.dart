@@ -3,6 +3,8 @@ import 'package:flutter/widgets.dart';
 
 import '../features/auth/auth_api.dart';
 import '../features/auth/sign_in_screen.dart';
+import '../features/chat/chat_api.dart';
+import '../features/chat/client_chat_screen.dart';
 import '../features/dashboard/client_home_screen.dart';
 import '../features/dashboard/dashboard_api.dart';
 import '../shared/core_api.dart';
@@ -36,6 +38,11 @@ class MobileRoutes {
     'client/Home': (context, t) => ClientHomeScreen(
           load: () async => await fetchDashboard(CoreApi(t.session)) as ClientDashboard,
           onOpenChat: () => t.goTo('Chat'),
+        ),
+    'client/Chat': (context, t) => ClientChatScreen(
+          user: t.session.user!,
+          rest: HttpChatRest(CoreApi(t.session)),
+          transport: () => SocketChatTransport(t.session),
         ),
   };
 

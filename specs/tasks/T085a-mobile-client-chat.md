@@ -1,5 +1,5 @@
 # T085a Mobile client chat, agent tab
-Status: Ready. Written by Claude Dec 19, 2026 from specs/07 and docs/build-phases.md Phase 3. Start only when every task in Needs is merged to main.
+Status: Done (PR pending review). Built by Claude Dec 19, 2026.
 Phase: 3
 Tier: T2          Agent: Flutterby
 Stories: B1, B3             Needs: T081, T034, T080
@@ -16,7 +16,11 @@ Steps:
 2. Keyboard-safe composer, 1 to 2,000 characters; queue while offline with a reconnect banner; resend with the same `clientMessageId`.
 3. Waiting client: input disabled with "You're waiting for an agent".
 Done when:
-- [ ] Widget tests: waiting state; queued message resends once with the same id.
-- [ ] `flutter test` and `flutter analyze` pass.
+- [x] Widget tests: waiting state; queued message resends once with the same id.
+- [x] `flutter test` and `flutter analyze` pass.
 Questions: (agent writes here, sets Status to Blocked and stops if the spec is silent)
-Handoff: (agent fills in: what changed, how to run checks, what is left)
+Handoff:
+- `lib/features/chat/`: `chat_models.dart` (message, conversation row, `mergeMessages`), `chat_api.dart` (REST over `CoreApi`; `SocketChatTransport` with the access token in the handshake, refresh once on `UNAUTHORIZED`, never emits while offline so the library does not buffer a second copy), `chat_controller.dart` (history 30, older on scroll up, optimistic send keyed by `clientMessageId`, offline queue flushed one at a time on connect, mark read, revoked), `chat_view.dart` (shared with T090a: reversed list, reconnecting banner, composer 1 to 2,000 characters inside `SafeArea`, counter past 1,800), `client_chat_screen.dart` (waiting client: no chat opened, input disabled with "You're waiting for an agent").
+- Registered as `client/Chat` in `lib/app/routes.dart` (the registration point). New dependency `socket_io_client` ^3.1.6 in apps/mobile/pubspec.yaml, as the Notes say.
+- Checks: `flutter test` (27 passed, 8 new) and `flutter analyze` (no errors or warnings) in apps/mobile.
+- Left: the Socket.IO transport is covered with a fake; a run on the emulator against a live core-api is still to do.
