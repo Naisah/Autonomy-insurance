@@ -12,6 +12,8 @@ import '../features/dashboard/client_home_screen.dart';
 import '../features/dashboard/dashboard_api.dart';
 import '../features/estimate/estimate_api.dart';
 import '../features/estimate/estimate_screen.dart';
+import '../features/policy/policy_api.dart';
+import '../features/policy/policy_screen.dart';
 import '../shared/core_api.dart';
 import '../shared/session.dart';
 import 'app_config.dart';
@@ -43,6 +45,9 @@ class MobileRoutes {
     'client/Home': (context, t) => ClientHomeScreen(
           load: () async => await fetchDashboard(CoreApi(t.session)) as ClientDashboard,
           onOpenChat: () => t.goTo('Chat'),
+          onOpenPolicy: () => Navigator.of(context).push(MaterialPageRoute<void>(
+                builder: (_) => Scaffold(appBar: AppBar(title: const Text('Policy')), body: PolicyScreen(api: HttpPolicyApi(CoreApi(t.session)))),
+              )),
         ),
     'client/Chat': (context, t) => ClientChatScreen(
           user: t.session.user!,

@@ -13,11 +13,14 @@ import '../../shared/states.dart';
 /// mobile/client-dashboard (T084, story F4, spec 06): the client's Home tab. Same cards and
 /// empty states as web T062: agent (or the waiting state), policy, latest estimates, open claims.
 class ClientHomeScreen extends StatefulWidget {
-  const ClientHomeScreen({super.key, required this.load, this.onOpenChat});
+  const ClientHomeScreen({super.key, required this.load, this.onOpenChat, this.onOpenPolicy});
 
   /// GET /dashboard for the signed-in client.
   final Future<ClientDashboard> Function() load;
   final VoidCallback? onOpenChat;
+
+  /// Opens the policy screen (T087).
+  final VoidCallback? onOpenPolicy;
 
   @override
   State<ClientHomeScreen> createState() => _ClientHomeScreenState();
@@ -108,7 +111,8 @@ class _ClientHomeScreenState extends State<ClientHomeScreen> {
 
   Widget _policyCard(List<PolicyClient> policies) {
     final active = policies.where((p) => p.status == PolicyStatus.active).firstOrNull ?? policies.firstOrNull;
-    return DashCard(title: 'Your policy', children: [
+    final view = active == null || widget.onOpenPolicy == null ? null : TextButton(onPressed: widget.onOpenPolicy, child: const Text('View'));
+    return DashCard(title: 'Your policy', action: view, children: [
       if (active == null)
         const _Muted("You don't have a policy yet. Get an estimate from the Estimate tab.")
       else ...[
