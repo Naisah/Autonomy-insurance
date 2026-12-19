@@ -1,6 +1,9 @@
 import 'package:dart_shared/api/dashboard/models/dashboard.dart';
-import 'package:flutter/widgets.dart';
+import 'package:flutter/material.dart';
 
+import '../features/agent/agent_api.dart';
+import '../features/agent/agent_chat_screen.dart';
+import '../features/agent/agent_home_screen.dart';
 import '../features/auth/auth_api.dart';
 import '../features/auth/sign_in_screen.dart';
 import '../features/chat/chat_api.dart';
@@ -44,7 +47,25 @@ class MobileRoutes {
           rest: HttpChatRest(CoreApi(t.session)),
           transport: () => SocketChatTransport(t.session),
         ),
+    'agent/Clients': (context, t) => _agentList(t, showStats: true),
+    'agent/Chats': (context, t) => _agentList(t, showStats: false),
   };
+
+  static Widget _agentList(TabContext t, {required bool showStats, bool unreadOnly = false}) => AgentHomeScreen(
+        api: HttpAgentApi(t.session),
+        rest: HttpChatRest(CoreApi(t.session)),
+        transport: () => SocketChatTransport(t.session),
+        showStats: showStats,
+        unreadOnly: unreadOnly,
+        openChat: (context, row) => Navigator.of(context).push(MaterialPageRoute<void>(
+              builder: (_) => AgentChatScreen(
+                row: row,
+                me: (id: t.session.user!.id, fullName: t.session.user!.fullName, role: 'Agent'),
+                rest: HttpChatRest(CoreApi(t.session)),
+                transport: () => SocketChatTransport(t.session),
+              ),
+            )),
+      );
 
   static Widget tab(BuildContext context, AppRole role, String label, TabContext t) {
     final builder = tabs['${role.name}/$label'];

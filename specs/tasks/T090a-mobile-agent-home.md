@@ -1,5 +1,5 @@
 # T090a Mobile agent home and chat, Available/Away toggle
-Status: Ready. Written by Claude Dec 19, 2026 from specs/07 and docs/build-phases.md Phase 3. Start only when every task in Needs is merged to main.
+Status: Done (PR pending review). Built by Claude Dec 19, 2026.
 Phase: 3
 Tier: T2          Agent: Flutterby
 Stories: B2, F1, A4             Needs: T081, T034, T027, T085a
@@ -16,7 +16,12 @@ Steps:
 3. Available/Away toggle with `PUT /me/availability`.
 4. No reward element anywhere.
 Done when:
-- [ ] Widget tests: counts, list, toggle.
-- [ ] `flutter test` and `flutter analyze` pass.
+- [x] Widget tests: counts, list, toggle.
+- [x] `flutter test` and `flutter analyze` pass.
 Questions: (agent writes here, sets Status to Blocked and stops if the spec is silent)
-Handoff: (agent fills in: what changed, how to run checks, what is left)
+Handoff:
+- `lib/features/agent/`: `agent_api.dart` (counts from GET /dashboard parsed as AgentDashboardStaff; PUT /me/availability on services/auth), `agent_home_screen.dart` (Available/Away switch that rolls back with a message if the call fails, four counts, client list from GET /conversations with search and unread badges that update live from `conversation:unread`), `agent_chat_screen.dart` (the shared T085a `ChatView` and `ChatController`, unchanged).
+- Registered `agent/Clients` (home with counts) and `agent/Chats` (the same list without counts) in `lib/app/routes.dart`; a tap pushes the agent chat.
+- No reward element: the test checks no reward, points or level wording appears.
+- Checks: `flutter test` (32 passed, 5 new) and `flutter analyze` (no errors or warnings) in apps/mobile.
+- Left: an emulator run against live services.
