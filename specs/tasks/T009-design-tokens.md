@@ -1,5 +1,5 @@
 # T009 Design tokens for web and Flutter
-Status: Done (PR pending review). Built by Claude Dec 17, 2026.
+Status: Done. Merged to main (PR #57, Pixel) 2026-12-19. Marked Done by Atlas Dec 19, 2026.
 Phase: 1
 Tier: T3          Agent: Pixel
 Stories: X5, X7             Needs: T006, T007

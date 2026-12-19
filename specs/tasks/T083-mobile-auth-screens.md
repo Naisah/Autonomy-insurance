@@ -1,5 +1,5 @@
 # T083 Mobile sign-in and register
-Status: Done (PR pending review). Built by Claude Dec 17, 2026.
+Status: Done. Merged to main (PR #57, Flutterby) 2026-12-19. Marked Done by Atlas Dec 19, 2026.
 Phase: 2
 Tier: T3          Agent: Flutterby
 Stories: A1             Needs: T081, T020

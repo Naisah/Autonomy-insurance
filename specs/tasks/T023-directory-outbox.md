@@ -1,5 +1,5 @@
 # T023 Directory outbox to core-api
-Status: Done (PR pending review). Built by Claude Dec 17, 2026.
+Status: Done. Merged to main (PR #56, Forge) 2026-12-17. Marked Done by Atlas Dec 19, 2026.
 Phase: 2
 Tier: T1          Agent: Forge
 Stories: A2             Needs: T022, T024a

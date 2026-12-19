@@ -1,5 +1,5 @@
 # T090a Mobile agent home and chat, Available/Away toggle
-Status: Done (PR pending review). Built by Claude Dec 19, 2026.
+Status: Done. Merged to main (PR #60, Flutterby) 2026-12-19. Marked Done by Atlas Dec 19, 2026.
 Phase: 3
 Tier: T2          Agent: Flutterby
 Stories: B2, F1, A4             Needs: T081, T034, T027, T085a

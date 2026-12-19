@@ -1,5 +1,5 @@
 # T013 Seed scripts and docs/seed-readme.md
-Status: Done (PR pending review). Built by Claude Dec 17, 2026.
+Status: Done. Merged to main (PR #57, Seedling) 2026-12-19. Marked Done by Atlas Dec 19, 2026.
 Phase: 1
 Tier: T3          Agent: Seedling
 Stories: X6             Needs: T010, T011, T012

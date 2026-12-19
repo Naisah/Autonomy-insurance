@@ -1,5 +1,5 @@
 # T080 dart_shared: generated client, models, token storage, premium
-Status: Done (PR pending review). Built by Claude Dec 17, 2026 (Flutterby had not resumed it).
+Status: Done. Merged to main (PR #57, Flutterby) 2026-12-19. Marked Done by Atlas Dec 19, 2026.
 Phase: 2
 Tier: T2          Agent: Flutterby
 Stories: C2, X3             Needs: T007, T001, T002, T014

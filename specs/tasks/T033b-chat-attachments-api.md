@@ -1,5 +1,5 @@
 # T033b Chat attachments API (B5)
-Status: Ready. B5 and hosting approved Nov 26, 2026 (branch agent/b5-and-hosting). Start only when that PR and every task in Needs are merged to main.
+Status: Ready. All Needs merged to main (checked by Atlas Dec 19, 2026).
 Phase: 3
 Tier: T1          Agent: Forge
 Stories: B5             Needs: T033, T034, T011, T014

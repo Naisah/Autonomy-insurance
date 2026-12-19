@@ -1,5 +1,5 @@
 # T038 Policies: list, get, schedule with effective due dates, demo pay, agent view
-Status: Done (PR pending review). Built by Claude Dec 19, 2026.
+Status: Done. Merged to main (PR #62, Forge) 2026-12-19. Marked Done by Atlas Dec 19, 2026.
 Phase: 4
 Tier: T2          Agent: Forge
 Stories: C5, G5             Needs: T037, T015

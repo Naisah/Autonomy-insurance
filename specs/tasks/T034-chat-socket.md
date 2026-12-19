@@ -1,5 +1,5 @@
 # T034 Chat Socket.IO: auth, rooms, persist then emit, ack, dedupe
-Status: Done (PR pending review). Built by Claude Dec 19, 2026.
+Status: Done. Merged to main (PR #58, Forge) 2026-12-19. Marked Done by Atlas Dec 19, 2026.
 Phase: 3
 Tier: T1          Agent: Forge
 Stories: B1             Needs: T033

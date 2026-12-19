@@ -1,5 +1,5 @@
 # T068 Web agent desk part 1: clients, chat panel, unread, search, availability
-Status: Done (PR pending review). Built by Claude Dec 19, 2026.
+Status: Done. Merged to main (PR #58, Pixel) 2026-12-19. Marked Done by Atlas Dec 19, 2026.
 Phase: 3
 Tier: T2          Agent: Pixel
 Stories: B2, F1, A4             Needs: T060, T034, T027, T039

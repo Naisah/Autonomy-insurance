@@ -1,5 +1,5 @@
 # T008 Scaffold apps/rewards
-Status: Ready. Specs 00 to 07 Approved Nov 26, 2026 (PR #2). Start only when PR #2 and every task in Needs are merged to main.
+Status: In review (Stride, PR #44, open since Dec 4, 2026). `flutter test` passes; "app launches on the emulator" still needs a run on the dev laptop.
 Phase: 1
 Tier: T3          Agent: Stride
 Stories: G1             Needs: T007

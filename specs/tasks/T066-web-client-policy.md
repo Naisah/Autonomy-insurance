@@ -1,5 +1,5 @@
 # T066 Web client policy and schedule
-Status: Done (PR pending review). Built by Claude Dec 19, 2026.
+Status: Done. Merged to main (PR #62, Pixel) 2026-12-19. Marked Done by Atlas Dec 19, 2026.
 Phase: 4
 Tier: T2          Agent: Pixel
 Stories: C5, G5             Needs: T060, T038

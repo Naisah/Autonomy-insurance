@@ -1,5 +1,5 @@
 # T085a Mobile client chat, agent tab
-Status: Done (PR pending review). Built by Claude Dec 19, 2026.
+Status: Done. Merged to main (PR #60, Flutterby) 2026-12-19. Marked Done by Atlas Dec 19, 2026.
 Phase: 3
 Tier: T2          Agent: Flutterby
 Stories: B1, B3             Needs: T081, T034, T080

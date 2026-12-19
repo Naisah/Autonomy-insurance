@@ -1,5 +1,5 @@
 # T090b Mobile agent review estimate
-Status: Done (PR pending review). Built by Claude Dec 19, 2026.
+Status: Done. Merged to main (PR #62, Flutterby) 2026-12-19. Marked Done by Atlas Dec 19, 2026.
 Phase: 4
 Tier: T2          Agent: Flutterby
 Stories: C4             Needs: T090a, T037

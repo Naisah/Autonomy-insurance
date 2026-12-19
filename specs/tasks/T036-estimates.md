@@ -1,5 +1,5 @@
 # T036 Estimates: list, create, preview, get, edit, duplicate, send
-Status: Done (PR pending review). Built by Claude Dec 19, 2026.
+Status: Done. Merged to main (PR #62, Forge) 2026-12-19. Marked Done by Atlas Dec 19, 2026.
 Phase: 4
 Tier: T2          Agent: Forge
 Stories: C1, C2, C3, C4             Needs: T032, T002, T014

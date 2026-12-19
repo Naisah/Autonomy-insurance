@@ -1,5 +1,5 @@
 # T084 Mobile client dashboard
-Status: Done (PR pending review). Built by Claude Dec 19, 2026.
+Status: Done. Merged to main (PR #60, Flutterby) 2026-12-19. Marked Done by Atlas Dec 19, 2026.
 Phase: 3
 Tier: T3          Agent: Flutterby
 Stories: F4             Needs: T081, T039, T080

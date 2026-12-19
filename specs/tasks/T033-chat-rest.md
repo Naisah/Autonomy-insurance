@@ -1,5 +1,5 @@
 # T033 Chat REST: conversations, history, send, read
-Status: Done (PR pending review). Built by Claude Dec 19, 2026.
+Status: Done. Merged to main (PR #58, Forge) 2026-12-19. Marked Done by Atlas Dec 19, 2026.
 Phase: 3
 Tier: T2          Agent: Forge
 Stories: B1, B2, B3             Needs: T032, T011, T014

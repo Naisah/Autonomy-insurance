@@ -1,5 +1,5 @@
 # T115 Staging deploy on the free hosts
-Status: Ready. B5 and hosting approved Nov 26, 2026 (branch agent/b5-and-hosting). Start only when that PR and every task in Needs are merged to main.
+Status: Ready. All Needs merged to main (checked by Atlas Dec 19, 2026).
 Phase: 2
 Tier: T2          Agent: Forge
 Stories: all             Needs: T020, T021, T022, T023, T024a, T025, T026, T027, T030, T031, T032, T060, T061, T080, T081, T083, T013

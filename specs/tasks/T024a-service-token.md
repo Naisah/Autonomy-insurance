@@ -1,5 +1,5 @@
 # T024a Service accounts and POST /service/token
-Status: In review (Forge, branch agent/T024a-service-token).
+Status: Done. Merged to main (PR #47, Forge) 2026-12-10. Marked Done by Atlas Dec 19, 2026.
 Phase: 2
 Tier: T1          Agent: Forge
 Stories: A2, G4             Needs: T021

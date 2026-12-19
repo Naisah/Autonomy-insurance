@@ -1,5 +1,5 @@
 # T060 Web shell: guards, refresh, states, toasts
-Status: Done (PR pending review). Built by Claude Dec 17, 2026.
+Status: Done. Merged to main (PR #56, Pixel) 2026-12-17. Marked Done by Atlas Dec 19, 2026.
 Phase: 2
 Tier: T2          Agent: Pixel
 Stories: A3, X2, X4             Needs: T006, T009, T001, T014
