@@ -123,7 +123,7 @@ export function settingsRoutes(authOptions: AuthPluginOptions = {}): FastifyPlug
 
     app.get('/settings/assignment', adminOnly, async () => {
       const p = await prisma();
-      const row = await p.setting.findUnique({ where: { key: 'assignment.default' } });
+      const row = await p.setting.findUnique({ where: { key: 'assignment' } });
       return (row?.value as typeof DEFAULT_ASSIGNMENT | undefined) ?? DEFAULT_ASSIGNMENT;
     });
 
@@ -131,9 +131,9 @@ export function settingsRoutes(authOptions: AuthPluginOptions = {}): FastifyPlug
       const body = AssignmentBody.parse(req.body);
       const p = await prisma();
       await p.setting.upsert({
-        where: { key: 'assignment.default' },
+        where: { key: 'assignment' },
         update: { value: body, updatedByUserId: req.user!.userId },
-        create: { key: 'assignment.default', value: body, updatedByUserId: req.user!.userId },
+        create: { key: 'assignment', value: body, updatedByUserId: req.user!.userId },
       });
       return body;
     });
