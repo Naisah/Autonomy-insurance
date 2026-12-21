@@ -1,5 +1,5 @@
 # BUG-002 Root `npm test` has no script
-Status: Ready. Turned from the 2026-11-26 `npm test` blocker row in docs/bug-log.md (Probe nightly, seen again 2026-11-28 and 2026-12-04) by Atlas, Dec 4, 2026.
+Status: In review
 Phase: 1
 Tier: T3          Agent: Forge
 Stories: all             Needs: T000 (merged)
@@ -17,4 +17,7 @@ Done when:
 - A failing test in any one workspace makes root `npm test` exit non-zero (check by breaking one test locally, then revert).
 - `npm ci` still passes with no lockfile change.
 Questions: (agent writes here, sets Status to Blocked and stops if the spec is silent)
-Handoff: (agent fills in)
+Handoff:
+- Changed: root `package.json` scripts only, added `"test": "npm test --workspaces --if-present"`. No dependency or lockfile change (`npm ci` clean, git shows only package.json and this file).
+- Check: `npm test` at root now runs every workspace. On this Windows machine without Postgres it ran all suites and exited 1 because three auth and core-api suites need Postgres (assignment, availability, auth-acceptance); that also shows a failing workspace makes root exit non-zero. All other suites passed (contracts 110, rewards-api, web, others). Not verified here: exit 0 with Postgres up (`docker compose up -d postgres`); please confirm in CI/nightly.
+- Left: nothing.
