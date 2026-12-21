@@ -323,9 +323,11 @@ export async function decideClaim(
       standardProcessingDays,
       payoutDelayDays: payout.payoutDelayDays,
       payoutDueDate: payout.payoutDueDate,
-      rewardStatusAtApproval: payout.status,
     };
   }
+  // Claim has no rewardStatusAtApproval column: passing one made Prisma reject every approval.
+  if (toStatus === 'Approved' || toStatus === 'Rejected') extraData.decidedAt = now;
+  if (toStatus === 'Paid') extraData.paidAt = now;
 
   const updated = await p.$transaction(async (tx) => {
     await tx.claim.update({ where: { id }, data: { status: toStatus, ...extraData } });
