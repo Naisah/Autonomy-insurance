@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { api, ApiError } from '../../shared/api/client';
 import { ErrorBanner } from '../../shared/ui/ErrorBanner';
 import { Skeleton } from '../../shared/ui/Skeleton';
+import { words } from '../../shared/ui/words';
 
 // web/admin-reports (stories A4, F3): system counts from GET /dashboard (Admin shape). Counts only:
 // never chat content and never reward data.
@@ -21,10 +22,7 @@ const ESTIMATE_ORDER = ['Draft', 'Sent', 'ChangesRequested', 'Approved', 'Expire
 const CLAIM_ORDER = ['Draft', 'Submitted', 'UnderReview', 'NeedsInfo', 'Approved', 'Rejected', 'Paid'];
 
 // "ChangesRequested" reads as "Changes requested".
-export function labelOf(key: string): string {
-  const s = key.replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase();
-  return s.charAt(0).toUpperCase() + s.slice(1);
-}
+export const labelOf = words;
 
 function ordered(counts: Record<string, number>, order: string[]): Array<[string, number]> {
   const known = order.filter((k) => k in counts).map((k) => [k, counts[k]!] as [string, number]);

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { api, ApiError } from '../../shared/api/client';
 import { ErrorBanner } from '../../shared/ui/ErrorBanner';
 import { Skeleton } from '../../shared/ui/Skeleton';
+import { words } from '../../shared/ui/words';
 
 // web/agent-claims (T071, story D3): agent claim review. Zero reward fields or payout dates.
 
@@ -80,7 +81,7 @@ export function AgentClaimsView() {
                   {c.claimNumber} · {c.client.fullName}
                 </p>
                 <p className="font-body text-body-sm text-on-surface-muted">
-                  {c.claimType} · ₱{Number(c.amountRequested).toLocaleString()} · {c.status}
+                  {words(c.claimType)} · ₱{Number(c.amountRequested).toLocaleString()} · {words(c.status)}
                 </p>
               </div>
               <button
@@ -101,7 +102,7 @@ export function AgentClaimsView() {
       {selected && (
         <section className="space-y-gutter-md rounded border border-outline bg-surface-card p-gutter-lg">
           <h2 className="font-title text-title-md text-on-surface-strong">
-            {selected.claimNumber} — {selected.client.fullName} ({selected.status})
+            {selected.claimNumber} — {selected.client.fullName} ({words(selected.status)})
           </h2>
           <p className="font-body text-body-md">{selected.description}</p>
           <div className="grid gap-gutter-md sm:grid-cols-2">
