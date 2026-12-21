@@ -9,7 +9,7 @@ import { useToast } from '../../shared/ui/Toast';
 // client limit. Admin accounts never see chat content, so nothing here reads it.
 
 type Role = 'Admin' | 'Manager' | 'Agent' | 'Client';
-type Status = 'Active' | 'Inactive';
+type Status = 'Active' | 'Deactivated';
 
 export interface Account {
   id: string;
@@ -37,7 +37,7 @@ function StatusBadge({ status }: { status: Status }) {
   return status === 'Active' ? (
     <span className="rounded-full bg-success px-gutter-sm py-0.5 font-label text-label-sm text-on-success">Active</span>
   ) : (
-    <span className="rounded-full bg-outline px-gutter-sm py-0.5 font-label text-label-sm text-on-surface-strong">Inactive</span>
+    <span className="rounded-full bg-outline px-gutter-sm py-0.5 font-label text-label-sm text-on-surface-strong">Deactivated</span>
   );
 }
 
@@ -76,22 +76,22 @@ function AssignPanel({ agents, managers, onSaved }: { agents: Account[]; manager
     <form onSubmit={save} className="rounded bg-surface-card p-gutter-md shadow-sm" aria-labelledby="assign-heading">
       <h2 id="assign-heading" className="font-title text-title-lg text-on-surface-strong">Assign agent to manager</h2>
       <p className="font-body text-body-sm text-on-surface-muted">Update which manager oversees an agent.</p>
-      <label className="mt-gutter-sm block font-label text-label-lg">
+      <label htmlFor="assign-agent" className="mt-gutter-sm block font-label text-label-lg">
         Agent
-        <select value={agentId} onChange={(e) => setAgentId(e.target.value)} className="mt-1 block w-full rounded border border-outline p-gutter-xs">
+      </label>
+      <select id="assign-agent" value={agentId} onChange={(e) => setAgentId(e.target.value)} className="mt-1 block w-full rounded border border-outline p-gutter-xs">
           {agents.map((a) => (
             <option key={a.id} value={a.id}>{a.fullName}</option>
           ))}
         </select>
-      </label>
-      <label className="mt-gutter-sm block font-label text-label-lg">
+      <label htmlFor="assign-manager" className="mt-gutter-sm block font-label text-label-lg">
         Manager
-        <select value={managerId} onChange={(e) => setManagerId(e.target.value)} className="mt-1 block w-full rounded border border-outline p-gutter-xs">
+      </label>
+      <select id="assign-manager" value={managerId} onChange={(e) => setManagerId(e.target.value)} className="mt-1 block w-full rounded border border-outline p-gutter-xs">
           {managers.map((m) => (
             <option key={m.id} value={m.id}>{m.fullName}</option>
           ))}
         </select>
-      </label>
       <button
         type="submit"
         disabled={saving || !agentId || !managerId || unchanged}
@@ -292,7 +292,7 @@ export function AccountsView() {
                             <button
                               type="button"
                               disabled={busy === r.id}
-                              onClick={() => void setStatus(r, 'Inactive')}
+                              onClick={() => void setStatus(r, 'Deactivated')}
                               aria-label={`Deactivate ${r.fullName}`}
                               className="rounded border border-error px-gutter-sm py-0.5 font-label text-label-sm text-error disabled:opacity-50"
                             >

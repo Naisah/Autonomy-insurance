@@ -43,7 +43,7 @@ const wrap = (ui: React.ReactNode) => render(<ToastProvider>{ui}</ToastProvider>
 const marco = { id: 'm1', email: 'marco@example.com', fullName: 'Marco Villanueva', role: 'Manager', status: 'Active', reportsTo: { id: 'a0', fullName: 'Ada Ramos' } };
 const liza = { id: 'm2', email: 'liza@example.com', fullName: 'Liza Cruz', role: 'Manager', status: 'Active', reportsTo: { id: 'a0', fullName: 'Ada Ramos' } };
 const maya = { id: 'g1', email: 'maya@example.com', fullName: 'Maya Santos', role: 'Agent', status: 'Active', reportsTo: { id: 'm1', fullName: 'Marco Villanueva' }, availability: 'Available', maxClients: 10, clientCount: 3 };
-const jun = { id: 'g2', email: 'jun@example.com', fullName: 'Jun Navarro', role: 'Agent', status: 'Inactive', reportsTo: { id: 'm1', fullName: 'Marco Villanueva' }, availability: 'Away', maxClients: 10, clientCount: 0 };
+const jun = { id: 'g2', email: 'jun@example.com', fullName: 'Jun Navarro', role: 'Agent', status: 'Deactivated', reportsTo: { id: 'm1', fullName: 'Marco Villanueva' }, availability: 'Away', maxClients: 10, clientCount: 0 };
 const ada = { id: 'a0', email: 'admin@example.com', fullName: 'Ada Ramos', role: 'Admin', status: 'Active', reportsTo: null };
 
 describe('Admin accounts (Roles tab)', () => {
@@ -74,7 +74,7 @@ describe('Admin accounts (Roles tab)', () => {
   it('deactivates and reactivates staff through PATCH /users/{id}', async () => {
     wrap(<AccountsView />);
     fireEvent.click(await screen.findByRole('button', { name: 'Deactivate Maya Santos' }));
-    await waitFor(() => expect(calls.find((c) => c.method === 'PATCH')).toEqual({ method: 'PATCH', url: '/users/g1', body: { status: 'Inactive' } }));
+    await waitFor(() => expect(calls.find((c) => c.method === 'PATCH')).toEqual({ method: 'PATCH', url: '/users/g1', body: { status: 'Deactivated' } }));
     fireEvent.click(screen.getByRole('button', { name: 'Reactivate Jun Navarro' }));
     await waitFor(() => expect(calls.filter((c) => c.method === 'PATCH')[1]).toEqual({ method: 'PATCH', url: '/users/g2', body: { status: 'Active' } }));
   });
