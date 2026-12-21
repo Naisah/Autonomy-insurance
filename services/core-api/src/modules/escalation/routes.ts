@@ -14,7 +14,7 @@ const ResolveBody = z.object({ note: z.string().trim().max(300).optional() }).de
 const ReassignBody = z.object({ agentId: z.string().uuid() });
 const ListQuery = z.object({ status: z.enum(['Open', 'Resolved']).optional() });
 
-export function escalationRoutes(authOptions: AuthPluginOptions = {}): FastifyPluginAsync {
+export function escalationRoutes(authOptions: AuthPluginOptions & { servicesFetch?: typeof fetch } = {}): FastifyPluginAsync {
   return async (app) => {
     await app.register(authPlugin, authOptions);
 
@@ -215,12 +215,35 @@ export function escalationRoutes(authOptions: AuthPluginOptions = {}): FastifyPl
           }
         }
 
+        // Auth is the single writer of reports_to (spec 05 C5): it records the move and sends a
+        // user.reassigned event. The local projection changes now too, so the old agent loses
+        // access at once instead of when the event arrives.
+        await setReportsToInAuth(clientId, agentId, authOptions.servicesFetch);
         await p.directoryUser.update({ where: { userId: clientId }, data: { reportsTo: agentId } });
 
         return reply.code(204).send();
       },
     );
   };
+}
+
+async function setReportsToInAuth(clientId: string, agentId: string, doFetch: typeof fetch = (u, i) => fetch(u, i)): Promise<void> {
+  const authUrl = process.env.AUTH_BASE_URL ?? 'http://localhost:4001';
+  const tokenRes = await doFetch(`${authUrl}/service/token`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ clientId: process.env.AUTH_SERVICE_CLIENT_ID ?? 'core-api-auth', clientSecret: process.env.SERVICE_CLIENT_SECRET ?? '' }),
+  });
+  if (!tokenRes.ok) throw new AppError('INTERNAL', 'Could not reach the account service. Check the core-api-auth service account.');
+  const { accessToken } = (await tokenRes.json()) as { accessToken: string };
+  const res = await doFetch(`${authUrl}/internal/users/${clientId}/reports-to`, {
+    method: 'PUT',
+    headers: { authorization: `Bearer ${accessToken}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ reportsTo: agentId }),
+  });
+  if (res.status === 404) throw new AppError('NOT_FOUND', 'Client not found');
+  if (res.status === 400) throw new AppError('VALIDATION', 'The new agent cannot take this client');
+  if (!res.ok) throw new AppError('INTERNAL', 'The account service could not reassign the client');
 }
 
 export default escalationRoutes();

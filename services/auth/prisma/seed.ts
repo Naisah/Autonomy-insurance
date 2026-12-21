@@ -73,17 +73,19 @@ export async function seed(p: PrismaClient): Promise<void> {
 }
 
 // Local service accounts, so rewards-api can post results to core-api and core-api can ask
-// rewards-api to close a period (demo step 4). The secrets come from this service's .env
+// rewards-api to close a period (demo step 4) and auth to move a client to another agent. The secrets come from this service's .env
 // (CORE_SERVICE_SECRET, REWARDS_SERVICE_SECRET) and must match SERVICE_CLIENT_SECRET in the
 // caller's .env. Nothing secret is in git: with no variable set, that account is not created.
 export async function seedServiceAccounts(p: PrismaClient): Promise<void> {
   const accounts = [
     { name: 'core-api', secret: process.env.CORE_SERVICE_SECRET, audience: 'rewards-api', scopes: ['rewards:close-period'] },
+    // One audience per account, so core-api calls auth itself (manager reassign) as core-api-auth.
+    { name: 'core-api-auth', secret: process.env.CORE_SERVICE_SECRET, audience: 'auth', scopes: ['users:reassign'] },
     { name: 'rewards-api', secret: process.env.REWARDS_SERVICE_SECRET, audience: 'core-api', scopes: ['reward:write', 'reward:read-effects'] },
   ];
   for (const a of accounts) {
     if (!a.secret) {
-      console.warn(`auth seed: ${a.name.toUpperCase().replace('-API', '')}_SERVICE_SECRET not set, service account ${a.name} not created`);
+      console.warn(`auth seed: ${a.name.split('-')[0]!.toUpperCase()}_SERVICE_SECRET not set, service account ${a.name} not created`);
       continue;
     }
     const data = { secretHash: await hashPassword(a.secret), audience: a.audience, scopes: a.scopes };

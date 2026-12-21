@@ -5,6 +5,7 @@ import { buildApp } from '../../src/app.js';
 import { setAccountsStore } from '../../src/modules/accounts/store.js';
 import { hashPassword } from '../../src/modules/login/password.js';
 import { setStore, type Role, type StoredUser } from '../../src/modules/login/store.js';
+import { signServiceToken } from '../../src/modules/service-token/token.js';
 import { setSessionStore } from '../../src/modules/session/store.js';
 import { memoryStore, type MemoryStore } from '../login/memory-store.js';
 import { memorySessionStore } from '../session/memory-session-store.js';
@@ -347,6 +348,35 @@ describe('accounts: /users and change-password', () => {
         const res = await app.inject({ method: 'PATCH', url: `/users/${agent.id}`, headers: await token(who), payload: { maxClients: 3 } });
         expect(res.statusCode).toBe(403);
       }
+    });
+  });
+
+  describe('PUT /internal/users/:id/reports-to', () => {
+    const svc = (scopes: string[], audience = 'auth') => ({ authorization: `Bearer ${signServiceToken({ id: randomUUID(), audience, scopes })}` });
+    const put = (id: string, reportsTo: string, headers: Record<string, string> = {}) =>
+      app.inject({ method: 'PUT', url: `/internal/users/${id}/reports-to`, headers, payload: { reportsTo } });
+
+    it('moves a client to another active agent with a users:reassign service token', async () => {
+      const res = await put(client.id, otherAgent.id, svc(['users:reassign']));
+      expect(res.statusCode).toBe(204);
+      expect(store.users.find((u) => u.id === client.id)!.reportsTo?.id).toBe(otherAgent.id);
+    });
+
+    it('refuses a missing token, a user token, another audience and another scope', async () => {
+      expect((await put(client.id, otherAgent.id)).statusCode).toBe(401);
+      expect((await put(client.id, otherAgent.id, await token(admin))).statusCode).toBe(403);
+      expect((await put(client.id, otherAgent.id, svc(['users:reassign'], 'core-api'))).statusCode).toBe(403);
+      expect((await put(client.id, otherAgent.id, svc(['directory:write']))).statusCode).toBe(403);
+      expect(store.users.find((u) => u.id === client.id)!.reportsTo?.id).toBe(agent.id);
+    });
+
+    it('moves only clients, and only to an active agent', async () => {
+      const h = svc(['users:reassign']);
+      expect((await put(agent.id, otherAgent.id, h)).statusCode).toBe(404);
+      expect((await put(randomUUID(), otherAgent.id, h)).statusCode).toBe(404);
+      expect((await put(client.id, mgr.id, h)).statusCode).toBe(400);
+      const gone = seed('Agent', 'Gone Agent', mgr, { status: 'Deactivated' });
+      expect((await put(client.id, gone.id, h)).statusCode).toBe(400);
     });
   });
 });

@@ -2,6 +2,7 @@ import type { FastifyPluginAsync, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { AppError } from '../../shared/errors.js';
 import { verifyAccessToken } from '../jwks/keys.js';
+import { verifyServiceToken } from '../service-token/token.js';
 import { PASSWORD_HINT, hashPassword, isStrongPassword, verifyPassword } from '../login/password.js';
 import type { Role } from '../login/store.js';
 import { getSessionStore } from '../session/store.js';
@@ -89,6 +90,8 @@ const PatchBody = z
   })
   .partial()
   .refine((b) => Object.keys(b).length > 0, { message: 'Send at least one field' });
+
+const ReassignBody = z.object({ reportsTo: z.string().uuid() });
 
 const ChangeBody = z.object({
   currentPassword: z.string().min(1).max(128),
@@ -221,6 +224,24 @@ const routes: FastifyPluginAsync = async (app) => {
       if (err instanceof ConstraintError) throw invalid({ reportsTo: 'Role and manager do not match' });
       throw err;
     }
+  });
+
+  // Contract setReportsTo: core-api moves a client to another agent for a manager, after it has
+  // checked the team. Auth stays the single writer of reports_to (spec 05 C5); the update writes
+  // a user.reassigned event and re-runs assignment like any other move.
+  app.put('/internal/users/:id/reports-to', async (req, reply) => {
+    const m = /^Bearer (.+)$/.exec(req.headers.authorization ?? '');
+    if (!m) throw new AppError('UNAUTHORIZED', 'Service token required');
+    if (!verifyServiceToken(m[1]!, 'users:reassign')) throw new AppError('FORBIDDEN', 'This token cannot reassign clients');
+    const { id } = Id.parse(req.params);
+    const { reportsTo } = ReassignBody.parse(req.body);
+    const store = await getAccountsStore();
+    const client = await store.getUser(id);
+    if (!client || client.role !== 'Client') throw new AppError('NOT_FOUND', 'Client not found');
+    const agent = await store.getUser(reportsTo);
+    if (!agent || agent.role !== 'Agent' || agent.status !== 'Active') throw invalid({ reportsTo: 'Must be an active Agent' });
+    if (client.reportsTo?.id !== reportsTo) await store.update(id, { reportsTo }, new Date());
+    return reply.status(204).send();
   });
 
   app.post('/auth/change-password', async (req, reply) => {
