@@ -21,8 +21,16 @@ export function createJwksCache(opts: JwksOptions) {
   let keys = new Map<string, KeyObject>();
   let fetchedAt = -Infinity;
   let attemptedAt = -Infinity; // last fetch attempt, successful or not
+  // A fetch in progress. Requests that arrive meanwhile wait for it instead of seeing an empty
+  // cache inside the cooldown and failing with 401 (seen when a page loads two routes at once).
+  let inflight: Promise<void> | null = null;
 
-  async function refresh(): Promise<void> {
+  function refresh(): Promise<void> {
+    if (!inflight) inflight = doRefresh().finally(() => (inflight = null));
+    return inflight;
+  }
+
+  async function doRefresh(): Promise<void> {
     attemptedAt = now();
     const res = await doFetch(opts.url);
     if (!res.ok) throw new Error('jwks fetch failed');
@@ -39,6 +47,7 @@ export function createJwksCache(opts: JwksOptions) {
   return {
     /** Returns the public key for kid, or null when auth does not publish it. Throws only when auth is unreachable and nothing is cached. */
     async getKey(kid: string): Promise<KeyObject | null> {
+      if (inflight) await inflight.catch(() => {});
       const age = now() - fetchedAt;
       if (age > ttl && now() - attemptedAt >= cooldown) {
         try {

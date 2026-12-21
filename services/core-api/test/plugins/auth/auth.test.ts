@@ -148,6 +148,17 @@ describe('JWKS cache', () => {
     expect((await get(user())).statusCode).toBe(200);
   });
 
+  it('requests that arrive while the first fetch is in flight all pass, with one fetch', async () => {
+    const slow = async () => {
+      await new Promise((r) => setTimeout(r, 50));
+      return fetchJwks();
+    };
+    await build({ fetch: slow });
+    const codes = (await Promise.all([get(user()), get(user()), get(user())])).map((r) => r.statusCode);
+    expect(codes).toEqual([200, 200, 200]);
+    expect(fetchCount).toBe(1);
+  });
+
   it('returns 401 when auth is unreachable and nothing is cached', async () => {
     await build({ fetch: async () => { throw new Error('down'); } });
     expect((await get(user())).statusCode).toBe(401);
