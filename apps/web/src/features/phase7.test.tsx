@@ -121,7 +121,7 @@ describe('Phase 7 web features (T067, T070-T073)', () => {
   it('T072 & T073: manager escalations and admin account creation render cleanly', async () => {
     responder = (m, u) => {
       if (m === 'GET' && u === '/manager/team') return { status: 200, body: { agents: [{ id: 'a1', fullName: 'Maya Santos', availability: 'Available', maxClients: 10, clientCount: 2 }] } };
-      if (m === 'GET' && u === '/escalations') return { status: 200, body: { items: [{ id: 'e1', conversationId: 'cv1', client: { id: 'c1', fullName: 'Elena' }, escalatedBy: { id: 'a1', fullName: 'Maya' }, reason: 'Needs help', status: 'Open' }] } };
+      if (m === 'GET' && u === '/escalations?status=Open') return { status: 200, body: { items: [{ id: 'e1', conversationId: 'cv1', client: { id: 'c1', fullName: 'Elena' }, escalatedBy: { id: 'a1', fullName: 'Maya' }, reason: 'Needs help', status: 'Open' }] } };
       if (m === 'GET' && u === '/notifications') return { status: 200, body: { items: [], unreadCount: 1 } };
       if (m === 'GET' && u === '/settings/claims-processing') return { status: 200, body: { standardProcessingDays: 7 } };
       if (m === 'GET' && u === '/settings/assignment') return { status: 200, body: { defaultMaxClients: 10 } };
@@ -134,6 +134,7 @@ describe('Phase 7 web features (T067, T070-T073)', () => {
     render(<ManagerView />);
     expect(await screen.findByText(/Maya Santos \(Available\)/)).toBeInTheDocument();
     expect(screen.getByText(/Notifications \(1\)/)).toBeInTheDocument();
+    expect(await screen.findByText('1 open escalation needs your review.')).toBeInTheDocument();
 
     cleanup();
     render(<AdminView />);

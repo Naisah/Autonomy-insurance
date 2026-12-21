@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react';
 import { api, ApiError } from '../../shared/api/client';
 import { ErrorBanner } from '../../shared/ui/ErrorBanner';
+import { Link } from '../../shared/ui/Link';
 import { Skeleton } from '../../shared/ui/Skeleton';
 
-// web/manager (T072, stories F2, B4): team overview, notifications, escalations, client reassignment.
+// web/manager (T072, stories F2, B4): team overview, notifications, and the open escalation count.
+// Resolving and reassigning happen on the Escalations tab (EscalationsPage).
 
 interface TeamAgent {
   id: string;
@@ -30,21 +32,20 @@ interface NotificationItem {
 
 export function ManagerView() {
   const [team, setTeam] = useState<TeamAgent[] | null>(null);
-  const [escalations, setEscalations] = useState<EscalationItem[]>([]);
+  const [openEscalations, setOpenEscalations] = useState(0);
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
-  const [reassignAgent, setReassignAgent] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
 
   const load = async () => {
     try {
       const [tRes, eRes, nRes] = await Promise.all([
         api('get', '/manager/team') as unknown as Promise<{ agents: TeamAgent[] }>,
-        api('get', '/escalations') as unknown as Promise<{ items: EscalationItem[] }>,
+        api('get', '/escalations?status=Open') as unknown as Promise<{ items: EscalationItem[] }>,
         api('get', '/notifications') as unknown as Promise<{ items: NotificationItem[]; unreadCount: number }>,
       ]);
       setTeam(tRes.agents);
-      setEscalations(eRes.items);
+      setOpenEscalations(eRes.items.length);
       setNotifications(nRes.items);
       setUnreadCount(nRes.unreadCount);
     } catch (e: unknown) {
@@ -55,26 +56,6 @@ export function ManagerView() {
   useEffect(() => {
     void load();
   }, []);
-
-  const resolve = async (id: string) => {
-    try {
-      await api('post', `/escalations/${id}/resolve`, { body: {} });
-      await load();
-    } catch (e: unknown) {
-      setError(e instanceof ApiError ? e.message : 'Something went wrong');
-    }
-  };
-
-  const reassign = async (clientId: string) => {
-    const agentId = reassignAgent[clientId] || team?.[0]?.id;
-    if (!agentId) return;
-    try {
-      await api('post', `/clients/${clientId}/reassign`, { body: { agentId } });
-      await load();
-    } catch (e: unknown) {
-      setError(e instanceof ApiError ? e.message : 'Something went wrong');
-    }
-  };
 
   const markRead = async (id: string) => {
     try {
@@ -129,46 +110,16 @@ export function ManagerView() {
         )}
       </section>
 
-      <section className="space-y-gutter-sm rounded bg-surface-card p-gutter-lg">
-        <h2 className="font-title text-title-md text-on-surface-strong">Escalations</h2>
-        {escalations.length === 0 ? (
-          <p className="font-body text-body-sm text-on-surface-muted">No escalations.</p>
-        ) : (
-          <ul className="space-y-gutter-sm">
-            {escalations.map((e) => (
-              <li key={e.id} className="space-y-gutter-xs rounded border border-outline p-gutter-md">
-                <p className="font-title text-title-md">
-                  {e.client.fullName} · {e.status}
-                </p>
-                <p className="font-body text-body-sm text-on-surface-muted">
-                  Escalated by {e.escalatedBy.fullName}: {e.reason}
-                </p>
-                {e.status === 'Open' && (
-                  <div className="flex flex-wrap items-center gap-gutter-sm pt-gutter-xs">
-                    <select
-                      aria-label={`Reassign ${e.client.fullName}`}
-                      value={reassignAgent[e.client.id] ?? team?.[0]?.id ?? ''}
-                      onChange={(ev) => setReassignAgent({ ...reassignAgent, [e.client.id]: ev.target.value })}
-                      className="rounded-sm border border-outline bg-surface px-gutter-sm py-gutter-xs"
-                    >
-                      {(team ?? []).map((a) => (
-                        <option key={a.id} value={a.id}>
-                          {a.fullName}
-                        </option>
-                      ))}
-                    </select>
-                    <button type="button" onClick={() => void reassign(e.client.id)} className="min-h-[44px] rounded-full border border-outline px-gutter-md font-label text-label-lg">
-                      Reassign client
-                    </button>
-                    <button type="button" onClick={() => void resolve(e.id)} className="min-h-[44px] rounded-full bg-primary px-gutter-md font-label text-label-lg text-on-primary">
-                      Resolve
-                    </button>
-                  </div>
-                )}
-              </li>
-            ))}
-          </ul>
-        )}
+      <section className="flex flex-wrap items-center justify-between gap-gutter-sm rounded bg-surface-card p-gutter-lg">
+        <div>
+          <h2 className="font-title text-title-md text-on-surface-strong">Escalations</h2>
+          <p className="font-body text-body-sm text-on-surface-muted">
+            {openEscalations === 0 ? 'No open escalations.' : `${openEscalations} open ${openEscalations === 1 ? 'escalation needs' : 'escalations need'} your review.`}
+          </p>
+        </div>
+        <Link href="/manager/escalations" className="min-h-[44px] rounded-full bg-primary px-gutter-md py-gutter-sm font-label text-label-lg text-on-primary hover:bg-primary-hover">
+          Review escalations
+        </Link>
       </section>
     </div>
   );
