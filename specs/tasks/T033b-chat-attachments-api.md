@@ -1,5 +1,5 @@
 # T033b Chat attachments API (B5)
-Status: Ready. B5 and hosting approved Nov 26, 2026 (branch agent/b5-and-hosting). Start only when that PR and every task in Needs are merged to main.
+Status: Blocked (Forge, branch agent/T033b-chat-attachments-api). See Questions.
 Phase: 3
 Tier: T1          Agent: Forge
 Stories: B5             Needs: T033, T034, T011, T014
@@ -33,5 +33,7 @@ Done when:
 - [ ] Tests run on the `local` driver; the `supabase` driver has a contract test against a fake.
 Notes:
 - Security-list PR: Sentinel reviews (docs/orca-bots.md section 3.2).
-Questions: (agent writes here, sets Status to Blocked and stops if the spec is silent)
+Questions:
+1. Step 2 needs multipart parsing, which Fastify does not do by itself, and no multipart library is in services/core-api/package.json. Adding `@fastify/multipart` (official Fastify plugin, enforces the 5,242,880-byte limit while streaming) means editing `services/core-api/package.json` and the lockfile. Both are outside Owns, and AGENTS.md rule 6 requires a stated reason for a new dependency. Options: (a) allow T033b to add `@fastify/multipart` to package.json and the lockfile (recommended); (b) hand-write a multipart parser inside `modules/attachments/**` with no new dependency (more risk in a T1 security module). Which one?
+Nothing else is blocked; no code has been written.
 Handoff: (agent fills in: what changed, how to run checks, what is left)
