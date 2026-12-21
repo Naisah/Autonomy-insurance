@@ -86,4 +86,18 @@ describe.skipIf(!up)('agent claim decisions (Postgres)', () => {
     expect((await call(people.agentA, 'POST', `/agent/claims/${id}/decision`, { action: 'MarkPaid' })).statusCode).toBe(200);
     expect((await prisma.claim.findUniqueOrThrow({ where: { id } })).paidAt).toBeInstanceOf(Date);
   });
+
+  // Guards the bug where claim numbers came from the clock (CLM-558897): spec 04 numbers them in order from CLM-1042.
+  it('numbers new claims in order from CLM-1042, also when several start at once', async () => {
+    const est = (await call(people.elena, 'POST', '/estimates', { age: 30, coverageAmount: 2_000_000, termYears: 20 })).json().id as string;
+    await call(people.elena, 'POST', `/estimates/${est}/send`);
+    const { policy } = (await call(people.agentA, 'POST', `/agent/estimates/${est}/approve`)).json();
+    const body = { policyId: policy.id, claimType: 'Disability', eventDate: '2026-12-01', amountRequested: 10_000, description: 'Hospital stay' };
+    const first = await call(people.elena, 'POST', '/claims', body);
+    expect(first.statusCode).toBe(201);
+    expect(first.json().claimNumber).toBe('CLM-1042');
+    const many = await Promise.all([1, 2, 3].map(() => call(people.elena, 'POST', '/claims', body)));
+    expect(many.map((r) => r.statusCode)).toEqual([201, 201, 201]);
+    expect(many.map((r) => r.json().claimNumber).sort()).toEqual(['CLM-1043', 'CLM-1044', 'CLM-1045']);
+  });
 });
