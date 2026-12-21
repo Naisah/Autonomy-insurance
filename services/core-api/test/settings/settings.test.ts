@@ -1,4 +1,4 @@
-// Admin assignment setting against Postgres (spec 04 section 7: key `assignment`). Skips without Postgres.
+// Admin settings against Postgres (spec 04 section 7: keys `assignment`, `estimate.rate`). Skips without Postgres.
 // Guards the bug where the route used the key `assignment.default`, which settings_key_check rejects, so Save failed with 500.
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -48,5 +48,27 @@ describe.skipIf(!up)('assignment setting (Postgres)', () => {
   it('reads the seeded `assignment` row', async () => {
     await prisma.setting.create({ data: { key: 'assignment', value: { defaultMaxClients: 9 } } });
     expect((await app.inject({ url: '/settings/assignment', headers: bearer(people.admin) })).json()).toEqual({ defaultMaxClients: 9 });
+  });
+
+  // Guards the bug where PUT /settings/estimate-rate took `baseRatePer1000` instead of the contract's
+  // EstimateRateInput, so the Admin Settings page got 400 on every save.
+  const rate = { baseRate: 0.75, ageFactorPerYear: 0.03, ageFreeUntil: 26, termFactorPerYear: 0.01 };
+
+  it('GET estimate-rate returns the contract shape when nothing is saved', async () => {
+    const r = await app.inject({ url: '/settings/estimate-rate', headers: bearer(people.admin) });
+    expect(r.json()).toMatchObject({ baseRate: 0.7, ageFactorPerYear: 0.032, ageFreeUntil: 25, termFactorPerYear: 0.012, formulaVersion: 'v1' });
+  });
+
+  it('Admin saves the estimate rate with the contract body and gets the next formula version', async () => {
+    await prisma.setting.create({ data: { key: 'estimate.rate', value: { baseRate: 0.7, ageFactorPerYear: 0.032, ageFreeUntil: 25, termFactorPerYear: 0.012, formulaVersion: 'v1' } } });
+    const put = await app.inject({ method: 'PUT', url: '/settings/estimate-rate', headers: bearer(people.admin), payload: rate });
+    expect(put.statusCode).toBe(200);
+    expect(put.json()).toMatchObject({ ...rate, formulaVersion: 'v2' });
+    expect((await app.inject({ url: '/settings/estimate-rate', headers: bearer(people.elena) })).json()).toMatchObject({ ...rate, formulaVersion: 'v2' });
+  });
+
+  it('rejects a rate outside the contract limits', async () => {
+    const put = await app.inject({ method: 'PUT', url: '/settings/estimate-rate', headers: bearer(people.admin), payload: { ...rate, ageFreeUntil: 70 } });
+    expect(put.statusCode).toBe(400);
   });
 });
