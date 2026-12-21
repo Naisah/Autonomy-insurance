@@ -69,7 +69,26 @@ export async function seed(p: PrismaClient): Promise<void> {
       },
     });
   }
-  // service_accounts stay empty (T024a decides how they are created; nothing secret is seeded).
+  await seedServiceAccounts(p);
+}
+
+// Local service accounts, so rewards-api can post results to core-api and core-api can ask
+// rewards-api to close a period (demo step 4). The secrets come from this service's .env
+// (CORE_SERVICE_SECRET, REWARDS_SERVICE_SECRET) and must match SERVICE_CLIENT_SECRET in the
+// caller's .env. Nothing secret is in git: with no variable set, that account is not created.
+export async function seedServiceAccounts(p: PrismaClient): Promise<void> {
+  const accounts = [
+    { name: 'core-api', secret: process.env.CORE_SERVICE_SECRET, audience: 'rewards-api', scopes: ['rewards:close-period'] },
+    { name: 'rewards-api', secret: process.env.REWARDS_SERVICE_SECRET, audience: 'core-api', scopes: ['reward:write', 'reward:read-effects'] },
+  ];
+  for (const a of accounts) {
+    if (!a.secret) {
+      console.warn(`auth seed: ${a.name.toUpperCase().replace('-API', '')}_SERVICE_SECRET not set, service account ${a.name} not created`);
+      continue;
+    }
+    const data = { secretHash: await hashPassword(a.secret), audience: a.audience, scopes: a.scopes };
+    await p.serviceAccount.upsert({ where: { name: a.name }, update: data, create: { name: a.name, ...data } });
+  }
 }
 
 // Every role and listed state exists (T013 Done when). Throws on the first gap.
