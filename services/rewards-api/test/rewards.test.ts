@@ -8,6 +8,7 @@ import { AppError, errorBody } from '../src/errors.js';
 import { deliverPendingOutbox, MAX_OUTBOX_ATTEMPTS, syncStatusOf } from '../src/modules/rewards/outbox.js';
 import { rewardsApiRoutes } from '../src/modules/rewards/routes.js';
 import { levelForPoints, nextLevelInfo, pointsForSteps } from '../src/modules/rewards/rules.js';
+import { fillStepDays, stepRange } from '../src/modules/rewards/service.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const vectors = JSON.parse(
@@ -105,5 +106,42 @@ describe('rewards-api outbox (T053)', () => {
     expect((updates[0] as { data: { deliveredAt: unknown } }).data.deliveredAt).toBeInstanceOf(Date);
     expect((updates[1] as { data: { attempts: number } }).data.attempts).toBe(MAX_OUTBOX_ATTEMPTS);
     expect((updates[2] as { data: { attempts: number } }).data.attempts).toBe(1);
+  });
+});
+
+describe('rewards-api step days (G2 weekly bars)', () => {
+  it('lists every day in the range, filling days with no record and locking past days', () => {
+    const days = stepRange('2026-12-20', '2026-12-23');
+    expect(days).toEqual(['2026-12-20', '2026-12-21', '2026-12-22', '2026-12-23']);
+    const rows = [{ day: new Date('2026-12-21T00:00:00Z'), steps: 8200, points: 20, source: 'Sensor' as const, locked: false }];
+    expect(fillStepDays(days, rows, '2026-12-22')).toEqual([
+      { day: '2026-12-20', steps: 0, points: 0, source: 'Sensor', locked: true },
+      { day: '2026-12-21', steps: 8200, points: 20, source: 'Sensor', locked: true },
+      { day: '2026-12-22', steps: 0, points: 0, source: 'Sensor', locked: false },
+      { day: '2026-12-23', steps: 0, points: 0, source: 'Sensor', locked: false },
+    ]);
+  });
+
+  it('rejects bad dates, a reversed range and a range that is too long', () => {
+    expect(() => stepRange('2026-02-30', '2026-03-01')).toThrow(AppError);
+    expect(() => stepRange('yesterday', '2026-03-01')).toThrow(AppError);
+    expect(() => stepRange('2026-03-02', '2026-03-01')).toThrow(/after/);
+    expect(stepRange('2026-01-01', '2026-04-03')).toHaveLength(93);
+    expect(() => stepRange('2026-01-01', '2026-04-04')).toThrow(/at most 93/);
+  });
+
+  it('GET /rewards/steps needs from and to', async () => {
+    const app = Fastify();
+    app.setErrorHandler((err: Error, req, reply) => {
+      if (err instanceof AppError) return reply.code(err.statusCode).send(errorBody(err.code, err.message, req.id));
+      if (err.name === 'ZodError') return reply.code(400).send(errorBody('VALIDATION', 'Invalid input', req.id));
+      return reply.code(500).send(errorBody('INTERNAL', err.message, req.id));
+    });
+    await app.register(rewardsApiRoutes({ fetch: fakeFetch }));
+    const tok = signJwt({ sub: 'u1', aud: 'rewards-api', role: 'Client', sid: 's1' });
+    const res = await app.inject({ method: 'GET', url: '/rewards/steps?from=2026-12-20', headers: { authorization: `Bearer ${tok}` } });
+    expect(res.statusCode).toBe(400);
+    const bad = await app.inject({ method: 'GET', url: '/rewards/steps?from=2026-12-22&to=2026-12-20', headers: { authorization: `Bearer ${tok}` } });
+    expect(bad.statusCode).toBe(400);
   });
 });

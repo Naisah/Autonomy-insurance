@@ -2,7 +2,7 @@ import type { FastifyPluginAsync } from 'fastify';
 import { z } from 'zod';
 import { AppError } from '../../errors.js';
 import authPlugin, { type RewardsAuthOptions } from '../../plugins/auth/index.js';
-import { closePeriodAll, closePeriodForUser, generateSampleSteps, getEffectForClient, getSummary, getToday, recordSteps } from './service.js';
+import { closePeriodAll, closePeriodForUser, generateSampleSteps, getEffectForClient, getSummary, getToday, listStepDays, recordSteps } from './service.js';
 
 // Rewards routes (T051, T052, T053; stories G2, G3, G4, G5).
 
@@ -11,6 +11,7 @@ const StepsBody = z.object({
   source: z.enum(['Sensor', 'Sample']),
 });
 
+const RangeQuery = z.object({ from: z.string(), to: z.string() });
 const DayParams = z.object({ day: z.string().regex(/^\d{4}-\d{2}-\d{2}$/) });
 const SampleBody = z.object({ targetLevel: z.enum(['Bronze', 'Silver', 'Gold', 'Platinum']).optional() }).default({});
 
@@ -23,6 +24,11 @@ export function rewardsApiRoutes(authOptions: RewardsAuthOptions = {}): FastifyP
     await app.register(authPlugin, authOptions);
 
     app.get('/rewards/today', { preHandler: [app.authenticateClient] }, async (req) => getToday(req.user!.userId));
+
+    app.get('/rewards/steps', { preHandler: [app.authenticateClient] }, async (req) => {
+      const q = RangeQuery.parse(req.query);
+      return listStepDays(req.user!.userId, q.from, q.to);
+    });
 
     app.put('/rewards/steps', { preHandler: [app.authenticateClient] }, async (req) => {
       const b = StepsBody.parse(req.body);

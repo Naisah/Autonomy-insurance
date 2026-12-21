@@ -82,6 +82,21 @@ class _FakeRewardsApi implements RewardsApi {
     return currentToday;
   }
 
+  String? weekFrom;
+  String? weekTo;
+  bool weekFails = false;
+
+  @override
+  Future<List<StepDay>> stepDays({required String from, required String to}) async {
+    if (weekFails) throw Exception('offline');
+    weekFrom = from;
+    weekTo = to;
+    return [
+      for (var i = 14; i <= 19; i++) StepDay(day: '2026-12-$i', steps: i == 16 ? 9000 : 1000, points: i == 16 ? 20 : 0, source: 'Sensor', locked: true),
+      currentToday,
+    ];
+  }
+
   @override
   Future<RewardSummary> summary() async => currentSummary;
 
@@ -143,6 +158,33 @@ void main() {
     await tester.tap(find.byKey(const Key('record-steps')));
     await tester.pumpAndSettle();
     expect(find.text('This day is locked after midnight.'), findsOneWidget);
+  });
+
+  testWidgets('T102: weekly bars show the seven days ending today', (tester) async {
+    final semantics = tester.ensureSemantics();
+    final api = _FakeRewardsApi();
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: RewardsHomeScreen(api: api))));
+    await tester.pumpAndSettle();
+    expect(api.weekFrom, '2026-12-14');
+    expect(api.weekTo, '2026-12-20');
+    expect(find.text('This week'), findsOneWidget);
+    expect(find.text('14000 steps in 7 days'), findsOneWidget);
+    await tester.scrollUntilVisible(find.byKey(const Key('week-total')), 200, scrollable: find.byType(Scrollable).first);
+    expect(find.byWidgetPredicate((w) => w is Semantics && w.properties.label == '2026-12-16: 9000 steps, 20 points'), findsOneWidget);
+
+    await tester.enterText(find.byKey(const Key('steps-input')), '5000');
+    await tester.tap(find.byKey(const Key('record-steps')));
+    await tester.pumpAndSettle();
+    expect(find.text('19000 steps in 7 days'), findsOneWidget);
+    semantics.dispose();
+  });
+
+  testWidgets('T102: the home screen still loads when the week cannot', (tester) async {
+    final api = _FakeRewardsApi()..weekFails = true;
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: RewardsHomeScreen(api: api))));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('today-steps')), findsOneWidget);
+    expect(find.text('This week'), findsNothing);
   });
 
   testWidgets('T103: status screen shows Bronze when empty, effect text, and sync chip', (tester) async {
