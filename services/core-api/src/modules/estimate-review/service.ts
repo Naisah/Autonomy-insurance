@@ -4,7 +4,7 @@ import { AppError } from '../../errors.js';
 import { chatEvents } from '../chat/events.js';
 import { ensureConversation, messageDtos } from '../chat/service.js';
 import { uuidv7 } from '../chat/uuid.js';
-import { priced, prisma, toEstimateStaffDto } from '../estimates/service.js';
+import { currentRate, priced, prisma, toEstimateStaffDto } from '../estimates/service.js';
 
 // Agent estimate review (T037, story C4). Approve is one transaction: the estimate becomes
 // Approved, one Active policy and its full schedule are created. The unique estimate_id on
@@ -106,6 +106,7 @@ export async function approve(actor: Actor, id: string) {
   if (e.status !== 'Sent') throw new AppError('INVALID_STATE', 'Only a sent estimate can be approved');
 
   const input = { age: e.age, coverageAmount: e.coverageAmount.toNumber(), termYears: e.termYears };
+  const rate = await currentRate();
   let created: Policy | null = null;
   for (let attempt = 0; attempt < 5 && !created; attempt++) {
     try {
@@ -113,7 +114,7 @@ export async function approve(actor: Actor, id: string) {
         // Row lock: a racing approval waits here, then sees Approved and creates nothing.
         const moved = await tx.estimate.updateMany({
           where: { id, status: 'Sent' },
-          data: { ...priced(input), status: 'Approved', reviewerUserId: actor.userId, reviewedAt: new Date(), reviewNote: null },
+          data: { ...priced(input, rate), status: 'Approved', reviewerUserId: actor.userId, reviewedAt: new Date(), reviewNote: null },
         });
         if (moved.count === 0) return null;
         const fresh = await tx.estimate.findUniqueOrThrow({ where: { id } });

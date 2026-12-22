@@ -5,7 +5,7 @@ import { useSession } from '../../shared/session/SessionContext';
 import { ErrorBanner } from '../../shared/ui/ErrorBanner';
 import { Skeleton } from '../../shared/ui/Skeleton';
 import { useToast } from '../../shared/ui/Toast';
-import { breakdown, validate, type FieldErrors } from './premium';
+import { DEFAULT_RATE, breakdown, rateOf, validate, type EstimateRate, type FieldErrors } from './premium';
 
 // web/client-estimate (T065, stories C1 to C4). Live premium with a breakdown (no discount line),
 // save as draft, past estimates with status chips, reopen, edit while Draft or Changes requested,
@@ -51,10 +51,11 @@ export function EstimateView({ waiting }: { waiting: boolean }) {
   const [list, setList] = useState<Estimate[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [rate, setRate] = useState<EstimateRate>(DEFAULT_RATE);
 
   const { inputs, errors } = useMemo(() => validate(raw), [raw]);
   const shown: FieldErrors = touched ? { ...serverErrors, ...errors } : serverErrors;
-  const live = useMemo(() => (inputs ? breakdown(inputs) : null), [inputs]);
+  const live = useMemo(() => (inputs ? breakdown(inputs, rate) : null), [inputs, rate]);
   const editable = !open || EDITABLE.includes(open.status);
 
   const load = useCallback(async () => {
@@ -70,6 +71,21 @@ export function EstimateView({ waiting }: { waiting: boolean }) {
   useEffect(() => {
     void load();
   }, [load]);
+
+  // The Admin's current rate for the live premium. If it can't load, v1 stays and the server's
+  // number on save is still the one stored.
+  useEffect(() => {
+    let live = true;
+    api('get', '/settings/estimate-rate')
+      .then((r) => {
+        const next = rateOf(r);
+        if (live && next) setRate(next);
+      })
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, []);
 
   const change = (k: keyof typeof raw) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
     setTouched(true);

@@ -4,9 +4,12 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import vectorsFile from '../../../../../packages/contracts/test-vectors/premium.json';
 import { EstimateView, type Estimate } from './EstimatePage';
-import { breakdown, validate } from './premium';
+import { breakdown, validate, type EstimateRate } from './premium';
 
-const vectors = (vectorsFile as unknown as { vectors: { age: number; coverageAmount: number; termYears: number; expectedMonthlyPremium: string }[] }).vectors;
+type Vector = { age: number; coverageAmount: number; termYears: number; expectedMonthlyPremium: string; expectedBreakdown?: Record<string, string> };
+const file = vectorsFile as unknown as { vectors: Vector[]; customRate: { rate: EstimateRate; vectors: Vector[] } };
+const vectors = file.vectors;
+const custom = file.customRate;
 
 describe('premium on the page', () => {
   it('equals the expected server value for every shared vector', () => {
@@ -20,6 +23,12 @@ describe('premium on the page', () => {
       const c = (s: string) => Math.round(Number(s) * 100);
       expect(c(b.base) + c(b.ageAdjustment) + c(b.termAdjustment)).toBe(c(b.monthlyPremium));
       expect(Object.keys(b).join()).not.toMatch(/discount/i);
+    }
+  });
+
+  it('uses an Admin-saved rate when given one', () => {
+    for (const v of custom.vectors) {
+      expect(breakdown(v, custom.rate)).toEqual({ ...v.expectedBreakdown, formulaVersion: custom.rate.formulaVersion });
     }
   });
 
@@ -87,6 +96,15 @@ describe('estimate page', () => {
     expect(screen.getByText('Age must be 18 to 65')).toBeInTheDocument();
     expect(screen.queryByTestId('premium')).toBeNull();
     expect(screen.getByRole('button', { name: 'Save draft' })).toBeDisabled();
+  });
+
+  it("prices live with the Admin's current rate", async () => {
+    reply = (m, url) => (m === 'GET' && url === '/settings/estimate-rate' ? { status: 200, body: { ...custom.rate, updatedAt: '2026-12-22T00:00:00Z' } } : { status: 404, body: {} });
+    const v = custom.vectors.find((x) => x.age === 30 && x.coverageAmount === 2_000_000 && x.termYears === 20)!;
+    render(<EstimateView waiting={false} />);
+    await screen.findByText(/No estimates yet/);
+    set('Coverage amount (₱)', '2000000');
+    await waitFor(() => expect(screen.getByTestId('premium')).toHaveTextContent(`₱${Number(v.expectedMonthlyPremium).toLocaleString('en-PH', { minimumFractionDigits: 2 })}`));
   });
 
   it('saves a draft and sends it', async () => {

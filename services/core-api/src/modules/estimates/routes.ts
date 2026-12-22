@@ -4,7 +4,7 @@ import { allowRoles, type Actor } from '../../access/can.js';
 import { AppError } from '../../errors.js';
 import authPlugin, { type AuthPluginOptions } from '../../plugins/auth/index.js';
 import { LIMITS, breakdown } from './premium.js';
-import { create, duplicate, list, ownEstimate, send, toEstimateDto, update } from './service.js';
+import { create, currentRate, duplicate, list, ownEstimate, send, toEstimateDto, update } from './service.js';
 
 // Client estimate routes (T036, contract tag Estimates).
 
@@ -70,7 +70,7 @@ export function estimateRoutes(authOptions: AuthPluginOptions = {}): FastifyPlug
 
     app.get('/estimates', pre, async (req) => list(actorOf(req), ListQuery.parse(req.query)));
 
-    app.post('/estimates/preview', pre, async (req) => breakdown(inputOf(req.body)));
+    app.post('/estimates/preview', pre, async (req) => breakdown(inputOf(req.body), await currentRate()));
 
     app.post('/estimates', pre, async (req, reply) => reply.code(201).send(await create(actorOf(req), inputOf(req.body))));
 

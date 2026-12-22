@@ -3,6 +3,8 @@ import 'package:dio/dio.dart';
 
 import '../../shared/core_api.dart';
 
+export 'package:dart_shared/premium.dart' show PremiumRate, defaultRate;
+
 /// mobile/client-estimate data (T086): contract Estimate as a plain model, the breakdown on the
 /// device, and the client estimate routes.
 
@@ -22,17 +24,11 @@ class Breakdown {
   final String monthlyPremium;
 }
 
-BigInt _roundHalfUp(BigInt n, BigInt d) => (BigInt.two * n + d) ~/ (BigInt.two * d);
-
 /// Live premium from dart_shared with the same split as the server: base, age adjustment and
-/// term adjustment add up to the total. No discount line.
-Breakdown breakdownOf(EstimateInputs i) {
-  final cov7 = BigInt.from(i.coverageAmount) * BigInt.from(7);
-  final base = _roundHalfUp(cov7, BigInt.from(100)).toInt();
-  final ageF = BigInt.from(1000 + (i.age > 25 ? i.age - 25 : 0) * 32);
-  final afterAge = _roundHalfUp(cov7 * ageF, BigInt.from(100000)).toInt();
-  final total = monthlyPremiumCentavos(age: i.age, coverageAmount: i.coverageAmount, termYears: i.termYears);
-  return Breakdown(formatMoney(base), formatMoney(afterAge - base), formatMoney(total - afterAge), formatMoney(total));
+/// term adjustment add up to the total. No discount line. [rate] is the Admin's current rate.
+Breakdown breakdownOf(EstimateInputs i, [PremiumRate rate = defaultRate]) {
+  final s = premiumSteps(age: i.age, coverageAmount: i.coverageAmount, termYears: i.termYears, rate: rate);
+  return Breakdown(formatMoney(s.base), formatMoney(s.afterAge - s.base), formatMoney(s.total - s.afterAge), formatMoney(s.total));
 }
 
 /// Range messages, the same words the server returns in `fields`.
@@ -91,6 +87,9 @@ abstract interface class EstimateApi {
   Future<EstimateItem> update(String id, EstimateInputs i);
   Future<EstimateItem> duplicate(String id);
   Future<EstimateItem> send(String id);
+
+  /// The Admin's current rate for the live premium; null when it can't be read.
+  Future<PremiumRate?> rate();
 }
 
 class HttpEstimateApi implements EstimateApi {
@@ -128,4 +127,13 @@ class HttpEstimateApi implements EstimateApi {
 
   @override
   Future<EstimateItem> send(String id) => _one((dio, o) => dio.post('/estimates/$id/send', options: o));
+
+  @override
+  Future<PremiumRate?> rate() async {
+    try {
+      return await core.run((dio, o) async => PremiumRate.fromJson((await dio.get<Object?>('/settings/estimate-rate', options: o)).data));
+    } catch (_) {
+      return null;
+    }
+  }
 }
