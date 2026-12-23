@@ -3,13 +3,17 @@ import 'package:flutter/material.dart';
 
 import '../../shared/states.dart';
 import '../../shared/words.dart';
+import '../chat-attachments/attachments.dart' show DeviceFileSource, FileSource, maxFileBytes;
 import '../policy/policy_screen.dart' show day;
 import 'claims_api.dart';
 
-/// mobile/claims screen (T088, stories D1, D2).
+/// mobile/claims screen (T088, stories D1, D2): list, file or continue a draft (steps policy,
+/// details, documents, review), details with documents and timeline, Needs info reply.
 class ClaimsScreen extends StatefulWidget {
-  const ClaimsScreen({super.key, required this.api});
+  const ClaimsScreen({super.key, required this.api, this.files});
   final ClaimsApi api;
+  /// Where claim documents are picked from; the phone's file browser unless a test gives one.
+  final FileSource? files;
 
   @override
   State<ClaimsScreen> createState() => _ClaimsScreenState();
@@ -55,8 +59,8 @@ class _ClaimsScreenState extends State<ClaimsScreen> {
 
   void _say(String text) => ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text(text)));
 
-  /// Pick one of the client's policies, a type, the event date, an amount above 0 and a description.
-  Future<void> _openFileClaim() async {
+  /// Opens the claim form for a new claim, or for [draft] to continue it.
+  Future<void> _openFileClaim({ClaimSummary? draft}) async {
     List<ClaimPolicy> policies;
     try {
       policies = await widget.api.policies();
@@ -78,21 +82,33 @@ class _ClaimsScreenState extends State<ClaimsScreen> {
       );
       return;
     }
-    final form = await showDialog<_ClaimForm>(context: context, builder: (_) => _FileClaimDialog(policies: policies));
+    final form = await showDialog<_ClaimForm>(
+      context: context,
+      builder: (_) => _FileClaimDialog(policies: policies, draft: draft, files: widget.files ?? DeviceFileSource()),
+    );
     if (form == null) return;
     try {
-      final filed = await widget.api.fileAndSubmit(
+      final saved = await widget.api.saveDraft(
+        id: draft?.id,
         policyId: form.policyId,
         claimType: form.claimType,
         eventDate: form.eventDate,
         amountRequested: form.amount,
         description: form.description,
+        docs: form.docs,
       );
-      _say(filed.claimNumber == null ? 'Claim submitted.' : 'Claim ${filed.claimNumber} submitted.');
+      if (form.submit) {
+        final filed = await widget.api.submit(saved.id);
+        _say(filed.claimNumber == null ? 'Claim submitted.' : 'Claim ${filed.claimNumber} submitted.');
+        if (mounted) setState(() => _selected = filed);
+      } else {
+        _say('Draft saved. Tap it in the list to continue.');
+        if (mounted) setState(() => _selected = saved);
+      }
     } on ClaimRefused catch (e) {
       _say(e.message);
     } catch (_) {
-      _say('Could not file the claim. Please try again.');
+      _say(form.submit ? 'Could not file the claim. Please try again.' : 'Could not save the draft. Please try again.');
     }
     await _load();
   }
@@ -134,6 +150,20 @@ class _ClaimsScreenState extends State<ClaimsScreen> {
                   Text('${_selected!.claimNumber ?? 'Draft'} (${words(_selected!.status)})', style: AppText.titleMd),
                   const SizedBox(height: AppSpacing.gutterXs),
                   Text(_selected!.description, style: AppText.bodyMd),
+                  // Spec 02 D2: the details show the documents (names and sizes).
+                  const SizedBox(height: AppSpacing.gutterXs),
+                  Text(
+                    'Documents: ${_selected!.documents.isEmpty ? 'none' : _selected!.documents.map((d) => '${d.fileName} (${fileSize(d.fileSizeBytes)})').join(', ')}',
+                    style: AppText.bodySm.copyWith(color: AppColors.onSurfaceMuted),
+                  ),
+                  if (_selected!.status == 'Draft') ...[
+                    const SizedBox(height: AppSpacing.gutterSm),
+                    FilledButton(
+                      key: const Key('claim-continue'),
+                      onPressed: () => _openFileClaim(draft: _selected),
+                      child: const Text('Continue draft'),
+                    ),
+                  ],
                   if (_selected!.payoutDueDate != null) ...[
                     const SizedBox(height: AppSpacing.gutterXs),
                     Text(
@@ -199,29 +229,46 @@ String _when(String iso) {
   return '$d, $h:${t.minute.toString().padLeft(2, '0')} ${t.hour < 12 ? 'AM' : 'PM'}';
 }
 
-typedef _ClaimForm = ({String policyId, String claimType, String eventDate, double amount, String description});
+/// The form's answer: the fields, the documents, and whether to submit or only save the draft.
+typedef _ClaimForm = ({String policyId, String claimType, String eventDate, double amount, String description, List<ClaimDoc> docs, bool submit});
 
 String _isoDay(DateTime d) => '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
 
-/// The claim form. It owns its text controllers, so they live until the dialog has closed.
+/// "2048" bytes as "2 KB", "5242880" as "5.0 MB".
+String fileSize(int n) => n >= 1024 * 1024 ? '${(n / 1024 / 1024).toStringAsFixed(1)} MB' : '${(n / 1024).round().clamp(1, 1024)} KB';
+
+const _mimeByExt = {'jpg': 'image/jpeg', 'jpeg': 'image/jpeg', 'png': 'image/png', 'pdf': 'application/pdf'};
+
+/// The claim form (spec 02 D1): 1 policy, 2 details, 3 documents (optional), then 4 review before
+/// Submit. Save draft keeps it as a Draft. It owns its text controllers, so they live until the
+/// dialog has closed.
 class _FileClaimDialog extends StatefulWidget {
-  const _FileClaimDialog({required this.policies});
+  const _FileClaimDialog({required this.policies, required this.files, this.draft});
   final List<ClaimPolicy> policies;
+  final FileSource files;
+  final ClaimSummary? draft;
 
   @override
   State<_FileClaimDialog> createState() => _FileClaimDialogState();
 }
 
 class _FileClaimDialogState extends State<_FileClaimDialog> {
-  final _amount = TextEditingController(text: '10000');
-  final _description = TextEditingController();
-  late String _policyId = widget.policies.first.id;
-  String _claimType = 'CriticalIllness';
-  // Spec 02 D1: the client names the event date (not in the future). The server also refuses a
-  // date before the policy started and says so.
-  DateTime _eventDate = DateUtils.dateOnly(DateTime.now());
+  late final _amount = TextEditingController(text: widget.draft == null ? '' : _plain(widget.draft!.amountRequested));
+  late final _description = TextEditingController(text: widget.draft?.description ?? '');
+  late String _policyId = widget.draft?.policyId.isNotEmpty == true ? widget.draft!.policyId : widget.policies.first.id;
+  late String _claimType = widget.draft?.claimType ?? 'CriticalIllness';
+  // Spec 02 D1: the client names the event date (not in the future).
+  late DateTime _eventDate = widget.draft?.eventDate.isNotEmpty == true ? DateTime.parse(widget.draft!.eventDate) : DateUtils.dateOnly(DateTime.now());
+  late final List<ClaimDoc> _docs = [...?widget.draft?.documents];
+  bool _review = false;
   String? _amountError;
   String? _descError;
+  String? _docError;
+
+  static String _plain(String money) {
+    final v = double.tryParse(money) ?? 0;
+    return v == v.roundToDouble() ? v.toStringAsFixed(0) : v.toStringAsFixed(2);
+  }
 
   @override
   void dispose() {
@@ -230,24 +277,47 @@ class _FileClaimDialogState extends State<_FileClaimDialog> {
     super.dispose();
   }
 
-  void _submit() {
-    final amount = double.tryParse(_amount.text.trim());
-    final description = _description.text.trim();
+  double? get _amountValue => double.tryParse(_amount.text.trim());
+
+  bool _check() {
+    final amount = _amountValue;
     setState(() {
       _amountError = amount == null || amount <= 0 ? 'Enter an amount above ₱0' : null;
-      _descError = description.isEmpty ? 'Describe what happened' : null;
+      _descError = _description.text.trim().isEmpty ? 'Describe what happened' : null;
     });
-    if (_amountError != null || _descError != null) return;
-    Navigator.of(context).pop<_ClaimForm>(
-      (policyId: _policyId, claimType: _claimType, eventDate: _isoDay(_eventDate), amount: amount!, description: description),
-    );
+    return _amountError == null && _descError == null;
+  }
+
+  void _finish({required bool submit}) => Navigator.of(context).pop<_ClaimForm>((
+        policyId: _policyId,
+        claimType: _claimType,
+        eventDate: _isoDay(_eventDate),
+        amount: _amountValue!,
+        description: _description.text.trim(),
+        docs: List.of(_docs),
+        submit: submit,
+      ));
+
+  Future<void> _addDocument() async {
+    final f = await widget.files.pick(photo: false);
+    if (f == null || !mounted) return;
+    final ext = f.name.contains('.') ? f.name.split('.').last.toLowerCase() : '';
+    final mime = _mimeByExt[ext];
+    if (mime == null || f.size <= 0 || f.size > maxFileBytes) {
+      setState(() => _docError = '${f.name}: only JPEG, PNG or PDF files up to 5 MB.');
+      return;
+    }
+    setState(() {
+      _docError = null;
+      _docs.add((id: null, fileName: f.name, fileSizeBytes: f.size, mimeType: mime));
+    });
   }
 
   Future<void> _pickEventDate() async {
     final today = DateUtils.dateOnly(DateTime.now());
     final picked = await showDatePicker(
       context: context,
-      initialDate: _eventDate,
+      initialDate: _eventDate.isAfter(today) ? today : _eventDate,
       firstDate: DateTime(2000),
       lastDate: today,
       helpText: 'When did it happen?',
@@ -255,22 +325,65 @@ class _FileClaimDialogState extends State<_FileClaimDialog> {
     if (picked != null) setState(() => _eventDate = picked);
   }
 
+  Widget _step(String text) => Padding(
+        padding: const EdgeInsets.only(top: AppSpacing.gutterSm),
+        child: Align(alignment: Alignment.centerLeft, child: Text(text, style: AppText.labelLg)),
+      );
+
+  Widget _row(String label, String value) => Padding(
+        padding: const EdgeInsets.only(bottom: AppSpacing.gutterXs),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(label, style: AppText.labelSm.copyWith(color: AppColors.onSurfaceMuted)),
+            Text(value, style: AppText.bodyMd),
+          ],
+        ),
+      );
+
   @override
   Widget build(BuildContext context) {
+    if (_review) {
+      final policy = widget.policies.firstWhere((p) => p.id == _policyId, orElse: () => widget.policies.first).policyNumber;
+      return AlertDialog(
+        title: const Text('4. Review your claim'),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _row('Policy', policy),
+              _row('Claim type', words(_claimType)),
+              _row('Event date', day(_isoDay(_eventDate))),
+              _row('Amount requested', '₱${_amountValue!.toStringAsFixed(2)}'),
+              _row('Description', _description.text.trim()),
+              _row('Documents', _docs.isEmpty ? 'None' : _docs.map((d) => '${d.fileName} (${fileSize(d.fileSizeBytes)})').join(', ')),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(key: const Key('claim-back'), onPressed: () => setState(() => _review = false), child: const Text('Back')),
+          FilledButton(key: const Key('claim-submit'), onPressed: () => _finish(submit: true), child: const Text('Submit')),
+        ],
+      );
+    }
     return AlertDialog(
-      title: const Text('File a claim'),
+      title: Text(widget.draft == null ? 'File a claim' : 'Continue your draft'),
       content: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
+            _step('1. Policy'),
             DropdownButtonFormField<String>(
               key: const Key('claim-policy'),
               initialValue: _policyId,
               isExpanded: true,
               decoration: const InputDecoration(labelText: 'Policy'),
               items: [for (final p in widget.policies) DropdownMenuItem(value: p.id, child: Text(p.policyNumber))],
-              onChanged: (v) => setState(() => _policyId = v ?? _policyId),
+              // A draft keeps its policy: the server does not move a claim to another one.
+              onChanged: widget.draft != null ? null : (v) => setState(() => _policyId = v ?? _policyId),
             ),
+            _step('2. Details'),
             DropdownButtonFormField<String>(
               initialValue: _claimType,
               isExpanded: true,
@@ -304,12 +417,56 @@ class _FileClaimDialogState extends State<_FileClaimDialog> {
               maxLength: 2000,
               decoration: InputDecoration(labelText: 'Description', errorText: _descError),
             ),
+            _step('3. Documents (optional)'),
+            Text(
+              'JPEG, PNG or PDF, up to 5 MB each. Only the file name and size are kept in this demo. Do not use real personal documents.',
+              style: AppText.bodySm.copyWith(color: AppColors.onSurfaceMuted),
+            ),
+            for (final d in _docs)
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                dense: true,
+                leading: const Icon(Icons.description_outlined),
+                title: Text(d.fileName),
+                subtitle: Text(fileSize(d.fileSizeBytes)),
+                // Recorded documents stay: the demo never edits or deletes them.
+                trailing: d.id != null
+                    ? null
+                    : IconButton(
+                        tooltip: 'Remove ${d.fileName}',
+                        icon: const Icon(Icons.close),
+                        onPressed: () => setState(() => _docs.remove(d)),
+                      ),
+              ),
+            if (_docError != null) Text(_docError!, style: AppText.bodySm.copyWith(color: AppColors.error)),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                key: const Key('claim-add-document'),
+                onPressed: _addDocument,
+                icon: const Icon(Icons.attach_file),
+                label: const Text('Add document'),
+              ),
+            ),
           ],
         ),
       ),
       actions: [
         TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Cancel')),
-        FilledButton(key: const Key('claim-submit'), onPressed: _submit, child: const Text('Submit')),
+        OutlinedButton(
+          key: const Key('claim-save-draft'),
+          onPressed: () {
+            if (_check()) _finish(submit: false);
+          },
+          child: const Text('Save draft'),
+        ),
+        FilledButton(
+          key: const Key('claim-review'),
+          onPressed: () {
+            if (_check()) setState(() => _review = true);
+          },
+          child: const Text('Review'),
+        ),
       ],
     );
   }

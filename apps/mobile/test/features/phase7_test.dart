@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile/shared/words.dart';
 import 'package:mobile/features/biometric/biometric_lock.dart';
+import 'package:mobile/features/chat-attachments/attachments.dart' show FileSource, PickedFile;
 import 'package:mobile/features/claims/claims_api.dart';
 import 'package:mobile/features/claims/claims_screen.dart';
 import 'package:mobile/features/profile/profile_screen.dart';
@@ -20,6 +21,8 @@ class _FakeClaimsApi implements ClaimsApi {
   final String? refuse;
   final filed = <({String policyId, double amount, String description})>[];
   final eventDates = <String>[];
+  final saves = <({String? id, List<ClaimDoc> docs})>[];
+  final submitted = <String>[];
 
   @override
   Future<List<ClaimPolicy>> policies() async => owned;
@@ -41,20 +44,38 @@ class _FakeClaimsApi implements ClaimsApi {
         ),
       ];
   @override
-  Future<ClaimSummary> fileAndSubmit({required String policyId, required String claimType, required String eventDate, required double amountRequested, required String description}) async {
+  Future<ClaimSummary> saveDraft({
+    String? id,
+    required String policyId,
+    required String claimType,
+    required String eventDate,
+    required double amountRequested,
+    required String description,
+    List<ClaimDoc> docs = const [],
+  }) async {
     if (refuse != null) throw ClaimRefused(refuse!);
     filed.add((policyId: policyId, amount: amountRequested, description: description));
     eventDates.add(eventDate);
+    saves.add((id: id, docs: List.of(docs)));
     return ClaimSummary(
-      id: 'c2',
-      claimNumber: 'CLM-1002',
+      id: id ?? 'c2',
+      policyId: policyId,
       policyNumber: 'POL-1001',
       claimType: claimType,
-      amountRequested: '$amountRequested',
+      eventDate: eventDate,
+      amountRequested: amountRequested.toStringAsFixed(2),
       description: description,
-      status: 'Submitted',
+      status: 'Draft',
+      documents: [for (final d in docs) (id: d.id ?? 'd-${d.fileName}', fileName: d.fileName, fileSizeBytes: d.fileSizeBytes, mimeType: d.mimeType)],
     );
   }
+
+  @override
+  Future<ClaimSummary> submit(String id) async {
+    submitted.add(id);
+    return ClaimSummary(id: id, claimNumber: 'CLM-1002', policyNumber: 'POL-1001', claimType: 'Disability', amountRequested: '25000.00', description: 'Hospital stay', status: 'Submitted');
+  }
+
   @override
   Future<ClaimSummary> reply(String id, String note) async => ClaimSummary(
         id: id,
@@ -65,6 +86,13 @@ class _FakeClaimsApi implements ClaimsApi {
         description: 'Hospital stay',
         status: 'UnderReview',
       );
+}
+
+class _FakeFiles implements FileSource {
+  _FakeFiles(this.queue);
+  final List<PickedFile> queue;
+  @override
+  Future<PickedFile?> pick({required bool photo}) async => queue.isEmpty ? null : queue.removeAt(0);
 }
 
 class _FakePrefsApi implements PreferencesApi {
@@ -151,7 +179,7 @@ void main() {
     expect(find.text('Policy ID'), findsNothing);
 
     await tester.enterText(find.byKey(const Key('claim-amount')), '-5');
-    await tester.tap(find.byKey(const Key('claim-submit')));
+    await tester.tap(find.byKey(const Key('claim-review')));
     await tester.pumpAndSettle();
     expect(find.text('Enter an amount above ₱0'), findsOneWidget);
     expect(find.text('Describe what happened'), findsOneWidget);
@@ -159,6 +187,7 @@ void main() {
     await tester.enterText(find.byKey(const Key('claim-amount')), '25000');
     await tester.enterText(find.byKey(const Key('claim-description')), 'Hospital stay');
     // The event date is the client's to pick (spec 02 D1); it was always today before.
+    await tester.ensureVisible(find.byKey(const Key('claim-event-date')));
     await tester.tap(find.byKey(const Key('claim-event-date')));
     await tester.pumpAndSettle();
     await tester.tap(find.text('1').first);
@@ -166,8 +195,15 @@ void main() {
     await tester.pumpAndSettle();
     final now = DateTime.now();
     final first = '${now.year}-${now.month.toString().padLeft(2, '0')}-01';
+    await tester.tap(find.byKey(const Key('claim-review')));
+    await tester.pumpAndSettle();
+    // Spec 02 D1: a review step before Submit.
+    expect(find.text('4. Review your claim'), findsOneWidget);
+    expect(find.text('₱25000.00'), findsOneWidget);
+    expect(find.text('None'), findsOneWidget);
     await tester.tap(find.byKey(const Key('claim-submit')));
     await tester.pumpAndSettle();
+    expect(api.submitted, ['c2']);
     expect(api.filed.single, (policyId: 'p1', amount: 25000.0, description: 'Hospital stay'));
     expect(api.eventDates.single, first);
     expect(find.text('Claim CLM-1002 submitted.'), findsOneWidget);
@@ -186,10 +222,72 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('file-claim-btn')));
     await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('claim-amount')), '9000000');
     await tester.enterText(find.byKey(const Key('claim-description')), 'Hospital stay');
+    await tester.tap(find.byKey(const Key('claim-review')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('claim-submit')));
     await tester.pumpAndSettle();
     expect(find.text('Amount is above the coverage'), findsOneWidget);
+  });
+
+  testWidgets('save a draft with documents, then continue it: only new documents are sent', (tester) async {
+    tester.view.physicalSize = const Size(800, 1600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final api = _FakeClaimsApi();
+    final files = _FakeFiles([
+      const PickedFile(name: 'bill.pdf', size: 2048),
+      const PickedFile(name: 'notes.txt', size: 10),
+      const PickedFile(name: 'scan.png', size: 6 * 1024 * 1024),
+      const PickedFile(name: 'photo.jpg', size: 4096),
+    ]);
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: ClaimsScreen(api: api, files: files))));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('file-claim-btn')));
+    await tester.pumpAndSettle();
+    for (final s in ['1. Policy', '2. Details', '3. Documents (optional)']) {
+      expect(find.text(s), findsOneWidget);
+    }
+    await tester.enterText(find.byKey(const Key('claim-amount')), '25000');
+    await tester.enterText(find.byKey(const Key('claim-description')), 'Hospital stay');
+    final add = find.byKey(const Key('claim-add-document'));
+    await tester.ensureVisible(add);
+    await tester.tap(add);
+    await tester.pumpAndSettle();
+    expect(find.text('bill.pdf'), findsOneWidget);
+    await tester.tap(add);
+    await tester.pumpAndSettle();
+    expect(find.text('notes.txt: only JPEG, PNG or PDF files up to 5 MB.'), findsOneWidget);
+    await tester.tap(add);
+    await tester.pumpAndSettle();
+    expect(find.text('scan.png: only JPEG, PNG or PDF files up to 5 MB.'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('claim-save-draft')));
+    await tester.pumpAndSettle();
+    expect(api.saves.single.id, isNull);
+    expect(api.saves.single.docs.map((d) => (d.fileName, d.fileSizeBytes, d.mimeType)), [('bill.pdf', 2048, 'application/pdf')]);
+    expect(api.submitted, isEmpty);
+    expect(find.text('Draft saved. Tap it in the list to continue.'), findsOneWidget);
+    expect(find.text('Documents: bill.pdf (2 KB)'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('claim-continue')));
+    await tester.pumpAndSettle();
+    expect(find.text('Continue your draft'), findsOneWidget);
+    expect(find.text('25000'), findsOneWidget);
+    // The recorded document cannot be removed.
+    expect(find.byTooltip('Remove bill.pdf'), findsNothing);
+    await tester.ensureVisible(add);
+    await tester.tap(add);
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Remove photo.jpg'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('claim-review')));
+    await tester.pumpAndSettle();
+    expect(find.text('bill.pdf (2 KB), photo.jpg (4 KB)'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('claim-submit')));
+    await tester.pumpAndSettle();
+    expect(api.saves.last.id, 'c2');
+    expect(api.saves.last.docs.where((d) => d.id == null).map((d) => d.fileName), ['photo.jpg']);
+    expect(api.submitted, ['c2']);
   });
 
   test('server codes read as words', () {
