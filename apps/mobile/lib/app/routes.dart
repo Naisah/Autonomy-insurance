@@ -1,4 +1,5 @@
 import 'package:dart_shared/api/dashboard/models/dashboard.dart';
+import 'package:dart_shared/links.dart';
 import 'package:flutter/material.dart';
 
 import '../features/agent-estimates/agent_estimates_api.dart';
@@ -22,7 +23,6 @@ import '../features/estimate/estimate_screen.dart';
 import '../features/policy/policy_api.dart';
 import '../features/policy/policy_screen.dart';
 import '../features/profile/profile_screen.dart';
-import '../features/sso/sso_authorizer.dart';
 import '../shared/core_api.dart';
 import '../shared/session.dart';
 import 'app_config.dart';
@@ -39,6 +39,9 @@ typedef TabBuilder = Widget Function(BuildContext context, TabContext tab);
 
 /// Where features plug into the shell. Each feature adds one line here.
 class MobileRoutes {
+  /// Deep links (set by the app); tests leave it null and get the no-op channel.
+  static Links? links;
+
   MobileRoutes._();
 
   static Map<String, WidgetBuilder> get routes => const {};
@@ -70,17 +73,15 @@ class MobileRoutes {
     'client/Claims': (context, t) => ClaimsScreen(api: HttpClaimsApi(CoreApi(t.session))),
     'client/Profile': (context, t) => ProfileScreen(
           api: HttpPreferencesApi(CoreApi(t.session)),
-          onOpenRewards: () => Navigator.of(context).push(MaterialPageRoute<void>(
-            builder: (_) => SsoConfirmScreen(
-              user: t.session.user!,
-              codeChallenge: 'mobile-rewards-sso-challenge-43-characters-0001',
-              api: HttpSsoApi(t.session),
-              onAuthorized: (code) {
-                Navigator.of(context).pop();
-                ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Rewards SSO code: $code')));
-              },
-            ),
-          )),
+          // Opens the Rewards app, which starts SSO back through this app (spec 03 section 9.1).
+          onOpenRewards: () async {
+            final opened = await (links ?? ChannelLinks()).open(Uri.parse(rewardsStart));
+            if (!opened && context.mounted) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(content: Text('Install the Autonomy Rewards app to earn points from your steps.')),
+              );
+            }
+          },
         ),
     'agent/Clients': (context, t) => _agentList(t, showStats: true),
     'agent/Estimates': (context, t) => AgentEstimatesScreen(api: HttpAgentEstimatesApi(CoreApi(t.session))),

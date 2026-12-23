@@ -154,6 +154,14 @@ class RewardsSessionController extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// The main app refused SSO because the signed-in user is not a Client.
+  void showClientOnly() {
+    _state = RewardsAuthState.nonClient;
+    _accessToken = null;
+    _refreshToken = null;
+    notifyListeners();
+  }
+
   Future<void> completeSso({required String code, required String codeVerifier}) async {
     final pair = await api.exchangeSso(code: code, codeVerifier: codeVerifier);
     _apply(pair);

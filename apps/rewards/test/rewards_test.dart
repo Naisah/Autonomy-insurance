@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:dart_shared/links.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rewards/features/auth/pkce.dart';
@@ -11,13 +14,19 @@ class _FakeAuthApi implements RewardsAuthApi {
   String role = 'Client';
   bool failMe = false;
   bool failRefresh = false;
+  String? lastCode;
+  String? lastVerifier;
 
   @override
-  Future<RewardsTokenPair> exchangeSso({required String code, required String codeVerifier}) async => RewardsTokenPair(
-        accessToken: 'acc-1',
-        refreshToken: 'ref-1',
-        user: RewardsUserInfo(id: 'u1', fullName: 'Elena Rostova', role: role),
-      );
+  Future<RewardsTokenPair> exchangeSso({required String code, required String codeVerifier}) async {
+    lastCode = code;
+    lastVerifier = codeVerifier;
+    return RewardsTokenPair(
+      accessToken: 'acc-1',
+      refreshToken: 'ref-1',
+      user: RewardsUserInfo(id: 'u1', fullName: 'Elena Rostova', role: role),
+    );
+  }
 
   @override
   Future<RewardsTokenPair> login({required String email, required String password}) async => RewardsTokenPair(
@@ -40,6 +49,23 @@ class _FakeAuthApi implements RewardsAuthApi {
 
   @override
   Future<void> logout(String accessToken) async {}
+}
+
+class _FakeLinks implements Links {
+  final opened = <Uri>[];
+  final controller = StreamController<Uri>.broadcast();
+  bool canOpen = true;
+  Uri? initial;
+
+  @override
+  Future<Uri?> initialLink() async => initial;
+  @override
+  Stream<Uri> get links => controller.stream;
+  @override
+  Future<bool> open(Uri uri) async {
+    opened.add(uri);
+    return canOpen;
+  }
 }
 
 class _FakeRewardsApi implements RewardsApi {
@@ -196,5 +222,65 @@ void main() {
     expect(find.text('Bronze'), findsOneWidget);
     expect(find.text('Pending'), findsOneWidget);
     expect(find.textContaining('Reach Silver (200 points)'), findsOneWidget);
+  });
+
+  group('SSO hand-off through the main app (spec 03 section 9.1)', () {
+    testWidgets('sends a PKCE challenge to the main app and signs in with the returned code', (tester) async {
+      final auth = _FakeAuthApi();
+      final links = _FakeLinks();
+      await tester.pumpWidget(AutonomyRewardsApp(session: RewardsSessionController(auth), api: _FakeRewardsApi(), links: links));
+      await tester.tap(find.byKey(const Key('sso-signin')));
+      await tester.pumpAndSettle();
+
+      final sent = links.opened.single;
+      expect(isLink(sent, mainAuthorize), isTrue);
+      expect(sent.queryParameters['redirect'], rewardsCallback);
+      final challenge = sent.queryParameters['challenge']!;
+      expect(challenge.length, 43);
+
+      links.controller.add(Uri.parse('$rewardsCallback?code=code-9'));
+      await tester.pumpAndSettle();
+      expect(auth.lastCode, 'code-9');
+      expect(codeChallengeS256(auth.lastVerifier!), challenge);
+      expect(find.text('0 steps'), findsOneWidget);
+    });
+
+    testWidgets('ignores a callback it did not start, and says when the main app is missing', (tester) async {
+      final auth = _FakeAuthApi();
+      final links = _FakeLinks()..canOpen = false;
+      await tester.pumpWidget(AutonomyRewardsApp(session: RewardsSessionController(auth), api: _FakeRewardsApi(), links: links));
+
+      links.controller.add(Uri.parse('$rewardsCallback?code=stray'));
+      await tester.pumpAndSettle();
+      expect(auth.lastCode, isNull);
+      expect(find.textContaining('expired'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('sso-signin')));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Open the Autonomy Insurance app'), findsOneWidget);
+    });
+
+    testWidgets('a cancel or a staff account in the main app is shown in Rewards', (tester) async {
+      final links = _FakeLinks();
+      await tester.pumpWidget(AutonomyRewardsApp(session: RewardsSessionController(_FakeAuthApi()), api: _FakeRewardsApi(), links: links));
+      await tester.tap(find.byKey(const Key('sso-signin')));
+      await tester.pumpAndSettle();
+      links.controller.add(Uri.parse('$rewardsCallback?error=cancelled'));
+      await tester.pumpAndSettle();
+      expect(find.text('Sign-in was cancelled.'), findsOneWidget);
+
+      links.controller.add(Uri.parse('$rewardsCallback?error=client_only'));
+      await tester.pumpAndSettle();
+      expect(find.text('Client only'), findsOneWidget);
+    });
+
+    testWidgets('Open Autonomy Rewards in the main app starts sign-in', (tester) async {
+      final links = _FakeLinks()..initial = Uri.parse(rewardsStart);
+      await tester.pumpWidget(AutonomyRewardsApp(session: RewardsSessionController(_FakeAuthApi()), api: _FakeRewardsApi(), links: links));
+      await tester.pumpAndSettle();
+      expect(isLink(links.opened.single, mainAuthorize), isTrue);
+    });
   });
 }
