@@ -1,6 +1,7 @@
 // Client claim filing rules (spec 02 D1) against Postgres. Skips without Postgres.
-// Guards three gaps found by hand: an event before the policy started was accepted, an amount
-// like 0.001 rounded to 0 in the database and failed with 500, and a lapsed policy took claims.
+// Guards two gaps found by hand: an amount like 0.001 rounded to 0 in the database and failed
+// with 500, and a lapsed policy took claims. Also keeps D1 as written: a policy approved today
+// starts on the 1st of next month, and a claim on it is still accepted.
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { FastifyInstance } from 'fastify';
@@ -46,14 +47,13 @@ describe.skipIf(!up)('client claim filing rules (Postgres)', () => {
     const est = (await app.inject({ method: 'POST', url: '/estimates', headers: bearer(people.elena), payload: { age: 30, coverageAmount: 2_000_000, termYears: 20 } })).json().id as string;
     await app.inject({ method: 'POST', url: `/estimates/${est}/send`, headers: bearer(people.elena) });
     policyId = (await app.inject({ method: 'POST', url: `/agent/estimates/${est}/approve`, headers: bearer(people.agentA) })).json().policy.id;
-    await prisma.policy.update({ where: { id: policyId }, data: { startDate: new Date('2026-06-01T00:00:00Z') } });
   });
 
-  it('refuses an event before the policy started, naming the start date', async () => {
-    const res = await file({ eventDate: '2026-05-31', amountRequested: 1000 });
-    expect(res.statusCode).toBe(400);
-    expect(res.json().error.message).toBe('Event date cannot be before the policy started (2026-06-01)');
-    expect((await file({ eventDate: '2026-06-01', amountRequested: 1000 })).statusCode).toBe(201);
+  it('accepts a claim on a newly approved policy, as spec 02 D1 asks only for an Active policy', async () => {
+    const start = (await prisma.policy.findUniqueOrThrow({ where: { id: policyId } })).startDate;
+    const res = await file({ eventDate: '2026-07-01', amountRequested: 1000 });
+    expect(start > new Date('2026-07-01T00:00:00Z')).toBe(true);
+    expect(res.statusCode).toBe(201);
   });
 
   it('refuses amounts the database cannot store, with a message instead of 500', async () => {

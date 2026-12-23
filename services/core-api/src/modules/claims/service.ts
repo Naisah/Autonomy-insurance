@@ -86,15 +86,13 @@ const claimInclude = {
   events: { orderBy: { createdAt: 'asc' as const } },
 };
 
-// Spec 02 D1: an Active policy (checked when the claim is filed), an event inside the cover (from the start date to today), and an
-// amount in whole centavos that is not above the coverage. The database keeps 2 decimals, so
-// 0.001 would round to 0 and fail its check with a 500.
-function checkClaimInput(policy: { status: string; startDate: Date; coverageAmount: unknown }, eventDt: Date, amount: number, now: Date, filing: boolean) {
+// Spec 02 D1: an Active policy (checked when the claim is filed), an event date not in the future,
+// and an amount not above the coverage. The amount must also be whole centavos: the database keeps
+// 2 decimals, so 0.001 would round to 0 and fail its check with a 500. D1 says nothing about events
+// before the policy's start date, so those are allowed (question in BUG-2026-12-24-7).
+function checkClaimInput(policy: { status: string; coverageAmount: unknown }, eventDt: Date, amount: number, now: Date, filing: boolean) {
   if (filing && policy.status !== 'Active') throw new AppError('VALIDATION', 'Claims can only be filed on an active policy');
   if (eventDt > manilaToday(now)) throw new AppError('VALIDATION', 'Event date cannot be in the future');
-  if (eventDt < policy.startDate) {
-    throw new AppError('VALIDATION', `Event date cannot be before the policy started (${dateOnly(policy.startDate)})`);
-  }
   if (amount < 0.01 || Math.abs(Math.round(amount * 100) - amount * 100) > 1e-6) {
     throw new AppError('VALIDATION', 'Enter an amount of at least 0.01 with up to 2 decimals');
   }
