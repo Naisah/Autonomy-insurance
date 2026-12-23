@@ -169,7 +169,8 @@ function RewardSection() {
         <div className="space-y-gutter-lg">
           <div>
             <h3 className="font-title text-title-md text-on-surface-strong">Daily points</h3>
-            <table className="mt-gutter-xs font-body text-body-sm [&_td]:pr-gutter-md [&_th]:pr-gutter-md">
+            <div className="relative mt-gutter-xs overflow-x-auto">
+            <table className="font-body text-body-sm [&_td]:pr-gutter-md [&_th]:pr-gutter-md">
               <thead>
                 <tr className="text-left font-label text-label-lg text-on-surface-muted">
                   <th className="py-gutter-xs">From steps</th>
@@ -201,6 +202,7 @@ function RewardSection() {
                 ))}
               </tbody>
             </table>
+            </div>
             <button
               type="button"
               onClick={() => {
@@ -215,7 +217,8 @@ function RewardSection() {
 
           <div>
             <h3 className="font-title text-title-md text-on-surface-strong">Levels</h3>
-            <table className="mt-gutter-xs font-body text-body-sm [&_td]:pr-gutter-md [&_th]:pr-gutter-md">
+            <div className="relative mt-gutter-xs overflow-x-auto">
+            <table className="font-body text-body-sm [&_td]:pr-gutter-md [&_th]:pr-gutter-md">
               <thead>
                 <tr className="text-left font-label text-label-lg text-on-surface-muted">
                   <th className="py-gutter-xs">Level</th>
@@ -235,6 +238,7 @@ function RewardSection() {
                 ))}
               </tbody>
             </table>
+            </div>
           </div>
 
           <label className="flex items-center gap-gutter-sm font-label text-label-lg text-on-surface-strong">

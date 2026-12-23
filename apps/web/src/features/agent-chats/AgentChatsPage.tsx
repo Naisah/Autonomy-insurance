@@ -135,7 +135,7 @@ export default function AgentChatsPage() {
       {error && <ErrorBanner message={error} onRetry={() => void load()} />}
       {!convs && !error && <Skeleton lines={4} />}
       {convs && (
-        <div className="grid gap-gutter-lg lg:grid-cols-[minmax(280px,1fr)_2fr]">
+        <div className="grid grid-cols-1 gap-gutter-lg lg:grid-cols-[minmax(280px,1fr)_2fr]">
           <section className="rounded bg-surface-card p-gutter-md shadow-sm">
             <div role="radiogroup" aria-label="Show" className="flex flex-wrap gap-gutter-xs">
               {(['all', 'unread', 'escalated'] as const).map((f) => (

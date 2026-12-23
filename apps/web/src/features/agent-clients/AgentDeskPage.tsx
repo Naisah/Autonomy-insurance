@@ -133,7 +133,7 @@ export default function AgentDeskPage() {
         </div>
       )}
       {convs && (
-        <div className="grid gap-gutter-lg lg:grid-cols-[minmax(280px,1fr)_2fr]">
+        <div className="grid grid-cols-1 gap-gutter-lg lg:grid-cols-[minmax(280px,1fr)_2fr]">
           <section className="rounded bg-surface-card p-gutter-md shadow-sm">
             <h2 className="font-title text-title-lg text-on-surface-strong">Assigned clients</h2>
             <label htmlFor="client-search" className="sr-only">

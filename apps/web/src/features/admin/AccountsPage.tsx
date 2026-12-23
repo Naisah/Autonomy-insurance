@@ -214,7 +214,7 @@ export function AccountsView() {
         Manage user accounts, roles and manager reporting lines.
       </p>
 
-      <div className="mt-gutter-lg grid gap-gutter-lg lg:grid-cols-[1fr_20rem]">
+      <div className="mt-gutter-lg grid grid-cols-1 gap-gutter-lg lg:grid-cols-[minmax(0,1fr)_20rem]">
         <div className="rounded bg-surface-card p-gutter-md shadow-sm">
           <div className="flex flex-wrap items-center justify-between gap-gutter-sm">
             <h2 className="font-title text-title-lg text-on-surface-strong">
@@ -258,7 +258,7 @@ export function AccountsView() {
           {!rows && !error && <Skeleton lines={6} />}
           {rows && rows.length === 0 && <p className="mt-gutter-md font-body text-body-sm text-on-surface-muted">No accounts match.</p>}
           {rows && rows.length > 0 && (
-            <div className="mt-gutter-sm overflow-x-auto">
+            <div className="relative mt-gutter-sm overflow-x-auto">
               <table className="w-full min-w-[46rem] font-body text-body-sm [&_td]:px-gutter-xs [&_th]:px-gutter-xs">
                 <thead>
                   <tr className="border-b border-outline text-left font-label text-label-lg text-on-surface-muted">
