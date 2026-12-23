@@ -207,7 +207,7 @@ export default function AgentChatsPage() {
                   />
                 )}
                 <div className="min-h-0 flex-1">
-                  <ChatView key={current.id} conversationId={current.id} me={me} title={current.client.fullName} />
+                  <ChatView key={current.id} conversationId={current.id} me={me} title={current.client.fullName} attachments />
                 </div>
               </>
             ) : (

@@ -159,6 +159,9 @@ export function useChat({ conversationId, me }: ChatOptions) {
     [conversationId, me, flush],
   );
 
+  /** Adds a message stored by another path (a file upload); the socket copy then merges into it. */
+  const add = useCallback((m: Message) => setItems((cur) => merge(cur, [m])), []);
+
   const loadOlder = useCallback(async () => {
     const oldest = items.find((m) => !m.pending);
     if (!conversationId || !oldest || !hasMore) return;
@@ -178,5 +181,5 @@ export function useChat({ conversationId, me }: ChatOptions) {
     });
   }, [items, conversationId, me.id]);
 
-  return { items, hasMore, loading, error, connection, revoked, send, loadOlder, queued: () => queue.current.map((q) => ({ ...q })) };
+  return { items, hasMore, loading, error, connection, revoked, send, add, loadOlder, queued: () => queue.current.map((q) => ({ ...q })) };
 }

@@ -183,7 +183,7 @@ export default function AgentDeskPage() {
           </section>
           <section className="h-[70vh]">
             {current ? (
-              <ChatView key={current.id} conversationId={current.id} me={me} title={current.client.fullName} />
+              <ChatView key={current.id} conversationId={current.id} me={me} title={current.client.fullName} attachments />
             ) : (
               <p className="rounded bg-surface-card p-gutter-lg font-body text-body-md text-on-surface-muted">Select a client to open the conversation.</p>
             )}

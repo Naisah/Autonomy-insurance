@@ -1,5 +1,5 @@
 # T063b Web chat attachments (B5)
-Status: Ready. B5 and hosting approved Nov 26, 2026 (branch agent/b5-and-hosting). Start only when that PR and every task in Needs are merged to main.
+Status: Review. B5 and hosting approved Nov 26, 2026 (branch agent/b5-and-hosting).
 Phase: 3
 Tier: T2          Agent: Pixel
 Stories: B5             Needs: T063, T068, T033b
@@ -25,4 +25,8 @@ Done when:
 - [ ] Attach is disabled while the client is waiting.
 - [ ] No attach button on the AI tab.
 Questions: (agent writes here, sets Status to Blocked and stops if the spec is silent)
+1. The composer and message bubbles of all three chats live in `features/chat-core` (ChatView, useChat), which Owns does not list. Took the smallest reading: chat-core gets an `attachments` switch, renders a file chip in a bubble, and `useChat` gains `add()` for the stored upload. The client chat, the agent desk and the agent Chats page turn the switch on; the manager's escalated chat shows files but has no Attach (x-roles: Client, Agent).
 Handoff: (agent fills in: what changed, how to run checks, what is left)
+- New apps/web/src/features/chat-attachments: files.ts (checks before upload, XMLHttpRequest upload with progress and the session token, fetch as Blob), AttachButton.tsx, AttachmentChip.tsx (image preview from an object URL revoked on close; PDF download).
+- The draft text goes as the caption. The AI tab has no Attach (it does not use ChatView).
+- Checks: `npx vitest run src/features/chat-attachments` (7 tests), full web suite 99 pass, build OK. Tried on the local stack: Elena sent a PNG and a PDF, a text file was refused, Maya previewed the image and downloaded the PDF.

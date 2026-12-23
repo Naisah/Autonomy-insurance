@@ -68,6 +68,7 @@ export default function ClientChatPage() {
                 me={me}
                 title={conv.agent ? `${conv.agent.fullName}, your assigned agent` : 'Your agent'}
                 disabledReason={waiting ? WAITING : null}
+                attachments
               />
             </div>
           )}
