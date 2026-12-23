@@ -58,6 +58,24 @@ Future<void> fillRegister(WidgetTester tester, {String password = 'Passw0rdOk', 
 }
 
 void main() {
+  // Guards the bug where "New to Autonomy Insurance? Create account" ran 17 px past the edge of a
+  // 360 dp phone. Flutter fails the test on any overflow.
+  testWidgets('sign-in and register fit a 360 dp phone with large text', (tester) async {
+    tester.view.physicalSize = const Size(720, 1280);
+    tester.view.devicePixelRatio = 2;
+    addTearDown(tester.view.reset);
+    for (final screen in <Widget>[
+      SignInScreen(session: newSession(), api: FakeApi(const AuthBadCredentials())),
+      RegisterScreen(session: newSession(), api: FakeApi(const AuthBadCredentials())),
+    ]) {
+      await tester.pumpWidget(MaterialApp(
+        home: MediaQuery(data: const MediaQueryData(size: Size(360, 640), textScaler: TextScaler.linear(1.3)), child: screen),
+      ));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    }
+  });
+
   testWidgets('wrong credentials show the generic message', (tester) async {
     await signIn(tester, FakeApi(const AuthBadCredentials()));
     expect(find.text('Email or password is incorrect'), findsOneWidget);
