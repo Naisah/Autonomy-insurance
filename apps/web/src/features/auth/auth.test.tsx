@@ -38,6 +38,23 @@ function fill(label: string | RegExp, value: string) {
 }
 
 describe('login', () => {
+  it('an empty form or a mistyped email is caught before the server', async () => {
+    const calls: string[] = [];
+    handler = (url) => {
+      calls.push(url);
+      return err(401, 'UNAUTHORIZED');
+    };
+    mount(<LoginPage />);
+    const before = calls.length;
+    fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Enter your email and password');
+    fill('Email', 'ana@example');
+    fill('Password', 'x');
+    fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Enter a valid email address');
+    expect(calls.slice(before).some((u) => u.endsWith('/auth/login'))).toBe(false);
+  });
+
   it('wrong credentials show the generic message', async () => {
     handler = (url) => (url.endsWith('/auth/login') ? err(401, 'UNAUTHORIZED') : err(401, 'UNAUTHORIZED'));
     mount(<LoginPage />);

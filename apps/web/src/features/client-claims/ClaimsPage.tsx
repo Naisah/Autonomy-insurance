@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { api, ApiError } from '../../shared/api/client';
 import { ErrorBanner } from '../../shared/ui/ErrorBanner';
+import { Link } from '../../shared/ui/Link';
 import { Skeleton } from '../../shared/ui/Skeleton';
 import { words } from '../../shared/ui/words';
 
@@ -100,6 +101,21 @@ export function ClientClaimsView() {
       <h1 className="font-headline text-headline-md text-on-surface-strong">Claims</h1>
       {error && <ErrorBanner message={error} />}
 
+      {claims && policies.length === 0 ? (
+        // A claim needs a policy; say so instead of a form that cannot be sent.
+        <section className="space-y-gutter-sm rounded bg-surface-card p-gutter-lg">
+          <h2 className="font-title text-title-md text-on-surface-strong">File a claim</h2>
+          <p className="font-body text-body-md text-on-surface-muted">
+            You need a policy before you can file a claim. Send an estimate to your agent, and the policy appears here once it is approved.
+          </p>
+          <Link
+            href="/client/estimate"
+            className="inline-flex min-h-[44px] items-center rounded-full bg-primary px-gutter-lg font-label text-label-lg text-on-primary"
+          >
+            Get an estimate
+          </Link>
+        </section>
+      ) : (
       <form onSubmit={(e) => void fileClaim(e)} className="space-y-gutter-md rounded bg-surface-card p-gutter-lg">
         <h2 className="font-title text-title-md text-on-surface-strong">File a claim</h2>
         <div className="grid gap-gutter-md sm:grid-cols-2">
@@ -157,11 +173,17 @@ export function ClientClaimsView() {
           <textarea
             aria-label="Description"
             rows={2}
+            aria-describedby="claim-description-hint"
             value={description}
             onChange={(e) => setDescription(e.target.value)}
             className="mt-gutter-xs w-full rounded-sm border border-outline bg-surface px-gutter-sm py-gutter-xs"
           />
         </label>
+        {!description.trim() && (
+          <p id="claim-description-hint" className="font-body text-body-sm text-on-surface-muted">
+            Describe what happened to submit the claim.
+          </p>
+        )}
         <button
           type="submit"
           disabled={busy || !policyId || !description.trim()}
@@ -170,6 +192,7 @@ export function ClientClaimsView() {
           Submit claim
         </button>
       </form>
+      )}
 
       {!claims ? (
         <Skeleton lines={4} />
