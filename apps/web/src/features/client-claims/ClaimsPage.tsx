@@ -4,7 +4,7 @@ import { ErrorBanner } from '../../shared/ui/ErrorBanner';
 import { Link } from '../../shared/ui/Link';
 import { Skeleton } from '../../shared/ui/Skeleton';
 import { words } from '../../shared/ui/words';
-import { ClaimForm, fileSize } from './ClaimForm';
+import { ClaimForm, fileSize, isActive } from './ClaimForm';
 
 // A date-only ISO string in words, like the policy page ("Jan 3, 2027").
 // A timeline time in Manila, like "Dec 24, 2026, 9:05 AM".
@@ -36,6 +36,7 @@ export interface ClaimItem {
 interface PolicySummary {
   id: string;
   policyNumber: string;
+  status?: string;
 }
 
 export function ClientClaimsView() {
@@ -100,7 +101,7 @@ export function ClientClaimsView() {
         />
       )}
 
-      {claims && policies.length === 0 ? (
+      {claims && !editing && !policies.some(isActive) ? (
         // A claim needs a policy; say so instead of a form that cannot be sent.
         <section className="space-y-gutter-sm rounded bg-surface-card p-gutter-lg">
           <h2 className="font-title text-title-md text-on-surface-strong">File a claim</h2>

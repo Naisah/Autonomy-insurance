@@ -13,6 +13,8 @@ function fakeDb(users: string[], points: Record<string, number>) {
   const p = {
     rewardsUser: { findMany: async () => users.map((userId) => ({ userId })) },
     periodSummary: {
+      findMany: async ({ where }: { where: { closed: boolean; period: { lt: string } } }) =>
+        [...summaries.values()].filter((s) => s.closed === where.closed && s.period < where.period.lt),
       update: async ({ where, data }: { where: { id: string }; data: Partial<PeriodSummary> }) => {
         const s = [...summaries.values()].find((x) => x.id === where.id)!;
         return Object.assign(s, data);
@@ -74,6 +76,15 @@ describe('reward result delivery (G4)', () => {
     const r = await closeDay(f.p, f.recompute, new Date('2026-12-31T16:30:00Z'));
     expect(r.period).toBe('2026-12');
     expect([...f.summaries.values()].every((s) => s.closed)).toBe(true);
+  });
+
+  it('a month that ended while the service was down is closed and sent at the next start', async () => {
+    const f = fakeDb(['u1'], { u1: 250 });
+    await f.recompute(f.p, 'u1', '2026-11'); // November left open
+    const r = await closeDay(f.p, f.recompute, new Date('2026-12-10T01:00:00Z'));
+    expect(f.summaries.get('u1:2026-11')!.closed).toBe(true);
+    expect(f.outbox.map((o) => (o.payload as { period: string }).period).sort()).toEqual(['2026-11', '2026-12']);
+    expect(r.queued).toBe(2);
   });
 
   it('the worker closes the day at start-up and delivers; it closes again only when the Manila day changes', async () => {

@@ -127,4 +127,21 @@ describe('claim form', () => {
     expect(calls[0]!.body).toMatchObject({ description: 'Hospital stay, 3 nights', claimType: 'Disability' });
     expect((calls[1]!.body as { fileName: string }).fileName).toBe('new.png');
   });
+
+  it('a new claim offers active policies only; a draft on a lapsed policy says why it cannot be submitted', () => {
+    const mixed = [
+      { id: 'p0', policyNumber: 'INS-1000', status: 'Lapsed' },
+      { id: 'p1', policyNumber: 'INS-4829', status: 'Active' },
+    ];
+    const { unmount } = render(<ClaimForm policies={mixed} draft={null} onSaved={vi.fn()} onSubmitted={vi.fn()} />);
+    expect(screen.getByLabelText('Policy')).toHaveValue('p1');
+    expect(screen.queryByRole('option', { name: 'INS-1000' })).toBeNull();
+    unmount();
+
+    render(<ClaimForm policies={mixed} draft={claim({ policyId: 'p0', policyNumber: 'INS-1000' })} onSaved={vi.fn()} onSubmitted={vi.fn()} />);
+    expect(screen.getByLabelText('Policy')).toHaveValue('p0');
+    fireEvent.click(screen.getByRole('button', { name: 'Review claim' }));
+    expect(screen.getByText(/no longer active/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Submit claim' })).toBeDisabled();
+  });
 });

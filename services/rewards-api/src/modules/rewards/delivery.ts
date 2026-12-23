@@ -51,6 +51,13 @@ export async function closeDay(
     if (monthEnded && !summary.closed) summary = await p.periodSummary.update({ where: { id: summary.id }, data: { closed: true } });
     if (await queueResult(p, summary, now)) queued++;
   }
+  // A month that ended while the service was down was never closed: close and send it now.
+  const missed = await p.periodSummary.findMany({ where: { closed: false, period: { lt: yesterday.period } } });
+  for (const m of missed) {
+    const summary = await recompute(p, m.userId, m.period);
+    const closed = await p.periodSummary.update({ where: { id: summary.id }, data: { closed: true } });
+    if (await queueResult(p, closed, now)) queued++;
+  }
   return { period: yesterday.period, queued };
 }
 

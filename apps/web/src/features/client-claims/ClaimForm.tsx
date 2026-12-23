@@ -10,7 +10,12 @@ import type { ClaimItem } from './ClaimsPage';
 export interface ClaimPolicy {
   id: string;
   policyNumber: string;
+  status?: string;
 }
+
+/** D1 files claims on an active policy only. */
+export const isActive = (p: ClaimPolicy) => p.status === undefined || p.status === 'Active';
+const INACTIVE = 'This policy is no longer active, so the claim cannot be submitted. Ask your agent for help.';
 
 type ClaimType = 'Death' | 'CriticalIllness' | 'Disability';
 interface Doc {
@@ -41,7 +46,9 @@ export function ClaimForm({
 }) {
   const [step, setStep] = useState<'edit' | 'review'>('edit');
   const [draftId, setDraftId] = useState<string | null>(draft?.id ?? null);
-  const [policyId, setPolicyId] = useState(draft?.policyId ?? policies[0]?.id ?? '');
+  // A new claim offers active policies; a draft keeps its own policy even if it has lapsed since.
+  const choices = policies.filter((p) => isActive(p) || p.id === draft?.policyId);
+  const [policyId, setPolicyId] = useState(draft?.policyId ?? choices[0]?.id ?? '');
   const [claimType, setClaimType] = useState<ClaimType>(draft?.claimType ?? 'CriticalIllness');
   const [eventDate, setEventDate] = useState(draft?.eventDate ?? todayManila());
   const [amountRequested, setAmountRequested] = useState(draft ? String(Number(draft.amountRequested)) : '');
@@ -53,8 +60,10 @@ export function ClaimForm({
 
   // The policy list can arrive after the form first renders.
   useEffect(() => {
-    if (!policyId && policies[0]) setPolicyId(policies[0].id);
-  }, [policies, policyId]);
+    if (!policyId && choices[0]) setPolicyId(choices[0].id);
+  }, [choices, policyId]);
+  const chosen = policies.find((p) => p.id === policyId);
+  const inactive = chosen !== undefined && !isActive(chosen);
 
   const amount = Number(amountRequested);
   const policyNumber = policies.find((p) => p.id === policyId)?.policyNumber ?? '';
@@ -180,11 +189,12 @@ export function ClaimForm({
           <dt className="text-on-surface-muted">Documents</dt>
           <dd>{docs.length ? docs.map((d) => `${d.fileName} (${fileSize(d.fileSizeBytes)})`).join(', ') : 'None'}</dd>
         </dl>
+        {inactive && <p className="font-body text-body-sm text-error">{INACTIVE}</p>}
         {messages}
         <div className="flex flex-wrap gap-gutter-sm">
           <button
             type="button"
-            disabled={busy}
+            disabled={busy || inactive}
             onClick={submit}
             className="min-h-[44px] rounded-full bg-primary px-gutter-lg font-label text-label-lg text-on-primary disabled:opacity-50"
           >
@@ -211,7 +221,7 @@ export function ClaimForm({
       <label className="block font-body text-body-sm">
         Policy
         <select aria-label="Policy" value={policyId} disabled={Boolean(draftId)} onChange={(e) => setPolicyId(e.target.value)} className={field}>
-          {policies.map((p) => (
+          {choices.map((p) => (
             <option key={p.id} value={p.id}>
               {p.policyNumber}
             </option>

@@ -16,8 +16,9 @@ class _FakeBio implements BiometricChecker {
 }
 
 class _FakeClaimsApi implements ClaimsApi {
-  _FakeClaimsApi({this.owned = const [(id: 'p1', policyNumber: 'POL-1001')], this.refuse});
+  _FakeClaimsApi({this.owned = const [(id: 'p1', policyNumber: 'POL-1001', status: 'Active')], this.refuse, this.drafts = const []});
   final List<ClaimPolicy> owned;
+  final List<ClaimSummary> drafts;
   final String? refuse;
   final filed = <({String policyId, double amount, String description})>[];
   final eventDates = <String>[];
@@ -27,8 +28,9 @@ class _FakeClaimsApi implements ClaimsApi {
   @override
   Future<List<ClaimPolicy>> policies() async => owned;
   @override
-  Future<List<ClaimSummary>> list() async => const [
-        ClaimSummary(
+  Future<List<ClaimSummary>> list() async => [
+        ...drafts,
+        const ClaimSummary(
           id: 'c1',
           claimNumber: 'CLM-1001',
           policyNumber: 'POL-1001',
@@ -288,6 +290,47 @@ void main() {
     expect(api.saves.last.id, 'c2');
     expect(api.saves.last.docs.where((d) => d.id == null).map((d) => d.fileName), ['photo.jpg']);
     expect(api.submitted, ['c2']);
+  });
+
+  testWidgets('a new claim offers active policies only; a draft on a lapsed policy cannot be submitted', (tester) async {
+    tester.view.physicalSize = const Size(800, 1600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    const lapsed = (id: 'p0', policyNumber: 'POL-0999', status: 'Lapsed');
+    const active = (id: 'p1', policyNumber: 'POL-1001', status: 'Active');
+    // Only a lapsed policy: the client is told they need one, as with none.
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: ClaimsScreen(api: _FakeClaimsApi(owned: const [lapsed])))));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('file-claim-btn')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('You need a policy before you can file a claim'), findsOneWidget);
+    await tester.tap(find.text('OK'));
+    await tester.pumpAndSettle();
+
+    final api = _FakeClaimsApi(
+      owned: const [lapsed, active],
+      drafts: const [
+        ClaimSummary(id: 'd1', policyId: 'p0', policyNumber: 'POL-0999', claimType: 'Disability', amountRequested: '500.00', description: 'Old draft', status: 'Draft', eventDate: '2026-11-02'),
+      ],
+    );
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: ClaimsScreen(key: const Key('second'), api: api))));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('file-claim-btn')));
+    await tester.pumpAndSettle();
+    expect(find.text('POL-1001'), findsOneWidget);
+    expect(find.text('POL-0999'), findsNothing);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Draft · Disability'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('claim-continue')));
+    await tester.pumpAndSettle();
+    expect(find.text('POL-0999'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('claim-review')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('no longer active'), findsOneWidget);
+    expect(tester.widget<FilledButton>(find.byKey(const Key('claim-submit'))).onPressed, isNull);
   });
 
   test('server codes read as words', () {

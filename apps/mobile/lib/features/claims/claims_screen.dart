@@ -69,7 +69,7 @@ class _ClaimsScreenState extends State<ClaimsScreen> {
       return;
     }
     if (!mounted) return;
-    if (policies.isEmpty) {
+    if (draft == null && !policies.any((p) => p.status == 'Active')) {
       await showDialog<void>(
         context: context,
         builder: (ctx) => AlertDialog(
@@ -255,7 +255,15 @@ class _FileClaimDialog extends StatefulWidget {
 class _FileClaimDialogState extends State<_FileClaimDialog> {
   late final _amount = TextEditingController(text: widget.draft == null ? '' : _plain(widget.draft!.amountRequested));
   late final _description = TextEditingController(text: widget.draft?.description ?? '');
-  late String _policyId = widget.draft?.policyId.isNotEmpty == true ? widget.draft!.policyId : widget.policies.first.id;
+  // A new claim offers active policies; a draft keeps its own policy even if it has lapsed since.
+  late final List<ClaimPolicy> _choices = [
+    for (final p in widget.policies)
+      if (p.status == 'Active' || p.id == widget.draft?.policyId) p,
+  ];
+  late String _policyId = widget.draft?.policyId.isNotEmpty == true && _choices.any((p) => p.id == widget.draft!.policyId)
+      ? widget.draft!.policyId
+      : _choices.first.id;
+  bool get _inactive => widget.policies.any((p) => p.id == _policyId && p.status != 'Active');
   late String _claimType = widget.draft?.claimType ?? 'CriticalIllness';
   // Spec 02 D1: the client names the event date (not in the future).
   late DateTime _eventDate = widget.draft?.eventDate.isNotEmpty == true ? DateTime.parse(widget.draft!.eventDate) : DateUtils.dateOnly(DateTime.now());
@@ -344,7 +352,7 @@ class _FileClaimDialogState extends State<_FileClaimDialog> {
   @override
   Widget build(BuildContext context) {
     if (_review) {
-      final policy = widget.policies.firstWhere((p) => p.id == _policyId, orElse: () => widget.policies.first).policyNumber;
+      final policy = _choices.firstWhere((p) => p.id == _policyId).policyNumber;
       return AlertDialog(
         title: const Text('4. Review your claim'),
         content: SingleChildScrollView(
@@ -358,12 +366,17 @@ class _FileClaimDialogState extends State<_FileClaimDialog> {
               _row('Amount requested', '₱${_amountValue!.toStringAsFixed(2)}'),
               _row('Description', _description.text.trim()),
               _row('Documents', _docs.isEmpty ? 'None' : _docs.map((d) => '${d.fileName} (${fileSize(d.fileSizeBytes)})').join(', ')),
+              if (_inactive)
+                Text(
+                  'This policy is no longer active, so the claim cannot be submitted. Ask your agent for help.',
+                  style: AppText.bodySm.copyWith(color: AppColors.error),
+                ),
             ],
           ),
         ),
         actions: [
           TextButton(key: const Key('claim-back'), onPressed: () => setState(() => _review = false), child: const Text('Back')),
-          FilledButton(key: const Key('claim-submit'), onPressed: () => _finish(submit: true), child: const Text('Submit')),
+          FilledButton(key: const Key('claim-submit'), onPressed: _inactive ? null : () => _finish(submit: true), child: const Text('Submit')),
         ],
       );
     }
@@ -379,7 +392,7 @@ class _FileClaimDialogState extends State<_FileClaimDialog> {
               initialValue: _policyId,
               isExpanded: true,
               decoration: const InputDecoration(labelText: 'Policy'),
-              items: [for (final p in widget.policies) DropdownMenuItem(value: p.id, child: Text(p.policyNumber))],
+              items: [for (final p in _choices) DropdownMenuItem(value: p.id, child: Text(p.policyNumber))],
               // A draft keeps its policy: the server does not move a claim to another one.
               onChanged: widget.draft != null ? null : (v) => setState(() => _policyId = v ?? _policyId),
             ),

@@ -213,6 +213,15 @@ describe.skipIf(!up)('spec 02 claims and reward results (Postgres)', () => {
       expect(hist.map((h) => h.rewardStatus)).toEqual(['Silver', 'Gold']);
     });
 
+    it('the same result arriving twice (a retry, or the demo button pressed again) adds no history or effects', async () => {
+      await result({});
+      const again = await result({});
+      expect(again.statusCode).toBe(201);
+      expect(again.json().replaced).toBe(true);
+      expect(await prisma.rewardStatusHistory.count({ where: { clientUserId: people.elena.userId } })).toBe(1);
+      expect(await prisma.rewardEffect.count({ where: { kind: 'CollectionExtension' } })).toBe(1);
+    });
+
     it('the service key opens no client route', async () => {
       for (const url of ['/claims', '/estimates', '/agent/claims']) expect((await app.inject({ method: 'GET', url, headers: service })).statusCode, url).toBe(401);
     });

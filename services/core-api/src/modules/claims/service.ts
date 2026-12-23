@@ -240,6 +240,8 @@ export async function updateClientClaim(
   return toClaimClient(updated, await namesFor(p, [updated]));
 }
 
+const MAX_CLAIM_DOCUMENTS = 10;
+
 export async function addClaimDocument(
   clientUserId: string,
   id: string,
@@ -248,6 +250,14 @@ export async function addClaimDocument(
   const p = await prisma();
   const c = await p.claim.findUnique({ where: { id } });
   if (!c || c.clientUserId !== clientUserId) throw new AppError('NOT_FOUND', 'Claim not found');
+  // Documents belong to the claim the client is still writing (or answering, when the agent asks
+  // for more information). A decided claim stays as it was decided.
+  if (c.status !== 'Draft' && c.status !== 'NeedsInfo') {
+    throw new AppError('INVALID_STATE', 'Documents can only be added while the claim is a Draft or needs more information');
+  }
+  if ((await p.claimDocument.count({ where: { claimId: id } })) >= MAX_CLAIM_DOCUMENTS) {
+    throw new AppError('VALIDATION', `A claim can have at most ${MAX_CLAIM_DOCUMENTS} documents`);
+  }
   const created = await p.claimDocument.create({
     data: { claimId: id, uploadedByUserId: clientUserId, ...doc },
   });
@@ -275,6 +285,12 @@ export async function submitClaim(clientUserId: string, id: string) {
   if (!c || c.clientUserId !== clientUserId) throw new AppError('NOT_FOUND', 'Claim not found');
   if (c.status === 'Submitted') return toClaimClient(c, await namesFor(p, [c])); // idempotent
   if (c.status !== 'Draft') throw new AppError('INVALID_STATE', 'Only Draft claims can be submitted');
+  // A draft can wait while its policy lapses or is cancelled: D1 files claims on an active policy,
+  // so the check that ran when the draft was created runs again at submit.
+  const policy = await p.policy.findUnique({ where: { id: c.policyId }, select: { status: true } });
+  if (policy?.status !== 'Active') {
+    throw new AppError('VALIDATION', 'This policy is no longer active, so the claim cannot be submitted. Ask your agent for help.');
+  }
 
   // Submit creates the CLM- number (spec 02 D1, spec 04). Two claims submitted at once can read the
   // same next number: the unique index rejects the second, which then retries with a fresh number.
