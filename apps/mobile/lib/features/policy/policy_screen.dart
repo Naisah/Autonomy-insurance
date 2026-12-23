@@ -10,8 +10,11 @@ import '../../shared/words.dart';
 /// with Upcoming, Paid and Overdue chips and effective due dates, the extension card only when
 /// the server sends a reason, and the demo "Mark as paid".
 class PolicyScreen extends StatefulWidget {
-  const PolicyScreen({super.key, required this.api});
+  const PolicyScreen({super.key, required this.api, this.onChat});
   final PolicyApi api;
+
+  /// "Chat with agent" (spec 06 mobile/client-policy); hidden when null.
+  final VoidCallback? onChat;
 
   @override
   State<PolicyScreen> createState() => _PolicyScreenState();
@@ -139,6 +142,10 @@ class _PolicyScreenState extends State<PolicyScreen> {
                     ? 'None listed yet'
                     : p.beneficiaries.map((b) => '${b.name} (${b.relationship}, ${b.sharePercent}%)').join(', '),
               ),
+              if (widget.onChat != null && p.agentName != null) ...[
+                const SizedBox(height: AppSpacing.gutterSm),
+                OutlinedButton(key: const Key('policy-chat'), onPressed: widget.onChat, child: const Text('Chat with agent')),
+              ],
             ],
           ),
           DashCard(

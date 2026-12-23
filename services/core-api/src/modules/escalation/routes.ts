@@ -3,6 +3,8 @@ import { z } from 'zod';
 import { allowRoles } from '../../access/can.js';
 import { AppError } from '../../errors.js';
 import authPlugin, { type AuthPluginOptions } from '../../plugins/auth/index.js';
+import { chatEvents } from '../chat/events.js';
+import { messageDtos } from '../chat/service.js';
 import { uuidv7 } from '../chat/uuid.js';
 import { prisma } from '../estimates/service.js';
 
@@ -48,17 +50,21 @@ export function escalationRoutes(authOptions: AuthPluginOptions & { servicesFetc
               status: 'Open',
             },
           });
-          await tx.message.create({
+          // The client reads this line (spec 02 B4); the reason stays between agent and manager.
+          const note = await tx.message.create({
             data: {
               id: uuidv7(),
               conversationId: id,
               senderUserId: null,
               kind: 'System',
-              body: `Escalated to manager: ${reason}`,
+              body: 'A manager has been added to this chat',
             },
+            include: { attachment: true },
           });
-          return created;
+          return { ...created, note };
         });
+        const [noteDto] = await messageDtos([esc.note]);
+        chatEvents.emit('message', { conversationId: id, message: noteDto!, senderUserId: null });
 
         const [client, escalatedBy] = await Promise.all([
           p.directoryUser.findUnique({ where: { userId: conv.clientUserId }, select: { userId: true, fullName: true } }),

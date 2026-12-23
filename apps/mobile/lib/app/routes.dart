@@ -60,7 +60,16 @@ class MobileRoutes {
           load: () async => await fetchDashboard(CoreApi(t.session)) as ClientDashboard,
           onOpenChat: () => t.goTo('Chat'),
           onOpenPolicy: () => Navigator.of(context).push(MaterialPageRoute<void>(
-                builder: (_) => Scaffold(appBar: AppBar(title: const Text('Policy')), body: PolicyScreen(api: HttpPolicyApi(CoreApi(t.session)))),
+                builder: (page) => Scaffold(
+                  appBar: AppBar(title: const Text('Policy')),
+                  body: PolicyScreen(
+                    api: HttpPolicyApi(CoreApi(t.session)),
+                    onChat: () {
+                      Navigator.of(page).pop();
+                      t.goTo('Chat');
+                    },
+                  ),
+                ),
               )),
         ),
     'client/Chat': (context, t) => ClientChatTabs(
