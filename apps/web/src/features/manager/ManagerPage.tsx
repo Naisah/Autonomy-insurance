@@ -32,7 +32,7 @@ interface NotificationItem {
 
 export function ManagerView() {
   const [team, setTeam] = useState<TeamAgent[] | null>(null);
-  const [openEscalations, setOpenEscalations] = useState(0);
+  const [openEscalations, setOpenEscalations] = useState<number | null>(null);
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
   const [error, setError] = useState<string | null>(null);
@@ -74,7 +74,15 @@ export function ManagerView() {
           Notifications ({unreadCount})
         </span>
       </div>
-      {error && <ErrorBanner message={error} />}
+      {error && (
+        <ErrorBanner
+          message={error}
+          onRetry={() => {
+            setError(null);
+            void load();
+          }}
+        />
+      )}
 
       {notifications.length > 0 && (
         <section className="space-y-gutter-xs rounded bg-surface-card p-gutter-md">
@@ -95,7 +103,7 @@ export function ManagerView() {
       <section className="space-y-gutter-sm rounded bg-surface-card p-gutter-lg">
         <h2 className="font-title text-title-md text-on-surface-strong">Team</h2>
         {!team ? (
-          <Skeleton lines={3} />
+          error ? null : <Skeleton lines={3} />
         ) : team.length === 0 ? (
           <p className="font-body text-body-sm text-on-surface-muted">No agents in your team.</p>
         ) : (
@@ -114,7 +122,7 @@ export function ManagerView() {
         <div>
           <h2 className="font-title text-title-md text-on-surface-strong">Escalations</h2>
           <p className="font-body text-body-sm text-on-surface-muted">
-            {openEscalations === 0 ? 'No open escalations.' : `${openEscalations} open ${openEscalations === 1 ? 'escalation needs' : 'escalations need'} your review.`}
+            {openEscalations === null ? (error ? 'Not loaded.' : 'Loading…') : openEscalations === 0 ? 'No open escalations.' : `${openEscalations} open ${openEscalations === 1 ? 'escalation needs' : 'escalations need'} your review.`}
           </p>
         </div>
         <Link href="/manager/escalations" className="min-h-[44px] rounded-full bg-primary px-gutter-md py-gutter-sm font-label text-label-lg text-on-primary hover:bg-primary-hover">

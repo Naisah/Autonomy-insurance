@@ -97,7 +97,19 @@ async function toError(res: Response): Promise<ApiError> {
     // no JSON body
   }
   const e = body.error ?? {};
+  // A proxy or host answering for a stopped server sends no error body.
+  if (!body.error && res.status >= 502) return new ApiError(res.status, 'UNAVAILABLE', OFFLINE_MESSAGE);
   return new ApiError(res.status, e.code ?? 'INTERNAL', e.message ?? 'Something went wrong', e.fields ?? {}, e.requestId, e.retryAfterSeconds);
+}
+
+/** A network failure (server down, no connection) as an ApiError with status 0. An abort stays an abort. */
+async function reach(call: () => Promise<Response>): Promise<Response> {
+  try {
+    return await call();
+  } catch (e) {
+    if (e instanceof DOMException && e.name === 'AbortError') throw e;
+    throw new ApiError(0, 'NETWORK', OFFLINE_MESSAGE);
+  }
 }
 
 export interface RequestOptions {
@@ -107,13 +119,16 @@ export interface RequestOptions {
   signal?: AbortSignal;
 }
 
+/** Shown when the server cannot be reached at all, so pages say more than "Something went wrong". */
+export const OFFLINE_MESSAGE = "We couldn't reach the server. Check your connection and try again.";
+
 export async function api<P extends ApiPath, M extends Method>(
   method: M,
   path: P | string,
   opts: RequestOptions & { body?: ApiBody<P, M> | unknown } = {},
 ): Promise<ApiResult<P, M>> {
   const send = () =>
-    fetch(`${BASE_URL[serviceFor(path)]}${path}`, {
+    reach(() => fetch(`${BASE_URL[serviceFor(path)]}${path}`, {
       method: method.toUpperCase(),
       credentials: 'include',
       signal: opts.signal,
@@ -122,7 +137,7 @@ export async function api<P extends ApiPath, M extends Method>(
         ...(accessToken ? { authorization: `Bearer ${accessToken}` } : {}),
       },
       body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
-    });
+    }));
 
   let res = await send();
   if (res.status === 401 && !opts.skipRefresh) {

@@ -105,7 +105,15 @@ export function ClientClaimsView() {
   return (
     <div className="space-y-gutter-lg py-gutter-lg">
       <h1 className="font-headline text-headline-md text-on-surface-strong">Claims</h1>
-      {error && <ErrorBanner message={error} />}
+      {error && (
+        <ErrorBanner
+          message={error}
+          onRetry={() => {
+            setError(null);
+            void load();
+          }}
+        />
+      )}
 
       {claims && policies.length === 0 ? (
         // A claim needs a policy; say so instead of a form that cannot be sent.
@@ -201,7 +209,7 @@ export function ClientClaimsView() {
       )}
 
       {!claims ? (
-        <Skeleton lines={4} />
+        error ? null : <Skeleton lines={4} />
       ) : claims.length === 0 ? (
         <p className="font-body text-body-md text-on-surface-muted">No claims filed yet.</p>
       ) : (

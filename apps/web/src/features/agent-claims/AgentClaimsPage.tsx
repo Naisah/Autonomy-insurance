@@ -66,10 +66,18 @@ export function AgentClaimsView() {
   return (
     <div className="space-y-gutter-lg py-gutter-lg">
       <h1 className="font-headline text-headline-md text-on-surface-strong">Claims review</h1>
-      {error && <ErrorBanner message={error} />}
+      {error && (
+        <ErrorBanner
+          message={error}
+          onRetry={() => {
+            setError(null);
+            void load();
+          }}
+        />
+      )}
 
       {!items ? (
-        <Skeleton lines={4} />
+        error ? null : <Skeleton lines={4} />
       ) : items.length === 0 ? (
         <p className="font-body text-body-md text-on-surface-muted">No claims to review.</p>
       ) : (

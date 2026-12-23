@@ -21,11 +21,13 @@ export function ProfileView() {
   const [toast, setToast] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
+  const load = () => {
+    setError(null);
     api('get', '/me/preferences')
       .then((r) => setPrefs((r as Prefs).notifications))
       .catch((e: unknown) => setError(e instanceof ApiError ? e.message : 'Something went wrong'));
-  }, []);
+  };
+  useEffect(load, []);
 
   const save = async () => {
     if (!prefs || saving) return;
@@ -61,7 +63,7 @@ export function ProfileView() {
         )}
       </div>
 
-      {error && <ErrorBanner message={error} />}
+      {error && <ErrorBanner message={error} onRetry={load} />}
       {toast && (
         <p role="status" className="rounded-sm bg-secondary-container px-gutter-md py-gutter-sm font-body text-body-sm text-on-secondary-container">
           {toast}
@@ -69,7 +71,7 @@ export function ProfileView() {
       )}
 
       {!prefs ? (
-        <Skeleton lines={3} />
+        error ? null : <Skeleton lines={3} />
       ) : (
         <section className="space-y-gutter-md rounded bg-surface-card p-gutter-lg">
           <h2 className="font-title text-title-md text-on-surface-strong">Notification preferences</h2>
