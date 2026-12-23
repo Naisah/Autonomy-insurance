@@ -7,19 +7,24 @@ import 'package:flutter/material.dart';
 import 'app/app_config.dart';
 import 'app/routes.dart';
 import 'app/shell.dart';
+import 'features/biometric/biometric_lock.dart';
 import 'features/sso/sso_authorizer.dart';
 import 'shared/secure_token_storage.dart';
 import 'shared/session.dart';
 
-void main() {
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
   final session = SessionController(storage: SecureTokenStorage(), gateway: HttpAuthGateway(AppConfig.authBaseUrl));
-  runApp(AutonomyMobileApp(session: session));
+  final lock = BiometricLock(checker: LocalAuthChecker(), store: SecureBiometricStore(), session: session);
+  runApp(AutonomyMobileApp(session: session, lock: lock));
+  await lock.load(); // before restore, so a stored session opens locked
   session.restore();
 }
 
 class AutonomyMobileApp extends StatefulWidget {
-  const AutonomyMobileApp({super.key, required this.session, this.links, this.ssoApi});
+  const AutonomyMobileApp({super.key, required this.session, this.links, this.ssoApi, this.lock});
   final SessionController session;
+  final BiometricLock? lock;
   final Links? links;
   final SsoApi? ssoApi;
 
@@ -46,12 +51,14 @@ class _AutonomyMobileAppState extends State<AutonomyMobileApp> {
       if (uri != null) _onLink(uri);
     });
     widget.session.addListener(_maybeShow);
+    widget.lock?.addListener(_maybeShow);
   }
 
   @override
   void dispose() {
     _sub?.cancel();
     widget.session.removeListener(_maybeShow);
+    widget.lock?.removeListener(_maybeShow);
     super.dispose();
   }
 
@@ -65,7 +72,9 @@ class _AutonomyMobileAppState extends State<AutonomyMobileApp> {
   void _maybeShow() {
     final req = _pending;
     final nav = _navigator.currentState;
+    // Wait for sign-in and for the biometric lock, so a locked app never hands out a code.
     if (req == null || nav == null || _showing || widget.session.status != SessionStatus.signedIn) return;
+    if (widget.lock?.locked ?? false) return;
     _pending = null;
     _showing = true;
     nav
@@ -98,7 +107,7 @@ class _AutonomyMobileAppState extends State<AutonomyMobileApp> {
       title: 'Autonomy Insurance',
       theme: autonomyTheme(),
       routes: MobileRoutes.routes,
-      home: AppShell(session: widget.session),
+      home: AppShell(session: widget.session, lock: widget.lock),
     );
   }
 }

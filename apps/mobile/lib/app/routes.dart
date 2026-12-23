@@ -10,6 +10,7 @@ import '../features/agent/agent_home_screen.dart';
 import '../features/ai-chat/ai_api.dart';
 import '../features/ai-chat/ai_chat_screen.dart';
 import '../features/auth/auth_api.dart';
+import '../features/biometric/biometric_lock.dart';
 import '../features/auth/sign_in_screen.dart';
 import '../features/chat/chat_api.dart';
 import '../features/chat/client_chat_screen.dart';
@@ -30,9 +31,10 @@ import '../shared/states.dart';
 
 /// What a tab body gets from the shell: the session (for API calls) and a way to switch tabs.
 class TabContext {
-  const TabContext({required this.session, required this.goTo});
+  const TabContext({required this.session, required this.goTo, this.lock});
   final SessionController session;
   final void Function(String label) goTo;
+  final BiometricLock? lock;
 }
 
 typedef TabBuilder = Widget Function(BuildContext context, TabContext tab);
@@ -73,6 +75,8 @@ class MobileRoutes {
     'client/Claims': (context, t) => ClaimsScreen(api: HttpClaimsApi(CoreApi(t.session))),
     'client/Profile': (context, t) => ProfileScreen(
           api: HttpPreferencesApi(CoreApi(t.session)),
+          biometricEnabled: t.lock?.enabled ?? false,
+          onBiometricChanged: t.lock?.setEnabled,
           // Opens the Rewards app, which starts SSO back through this app (spec 03 section 9.1).
           onOpenRewards: () async {
             final opened = await (links ?? ChannelLinks()).open(Uri.parse(rewardsStart));

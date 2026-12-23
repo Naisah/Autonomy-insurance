@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:dart_shared/theme/theme.dart';
 import 'package:flutter/material.dart';
 
@@ -54,7 +56,8 @@ class ProfileScreen extends StatefulWidget {
 
   final PreferencesApi api;
   final bool biometricEnabled;
-  final ValueChanged<bool>? onBiometricChanged;
+  /// Returns false when the phone cannot use biometrics, and the switch goes back off.
+  final FutureOr<bool?> Function(bool)? onBiometricChanged;
   final VoidCallback? onOpenRewards;
 
   @override
@@ -100,9 +103,15 @@ class _ProfileScreenState extends State<ProfileScreen> {
           key: const Key('biometric-toggle'),
           title: const Text('Unlock with biometrics (device only)'),
           value: _biometric,
-          onChanged: (v) {
+          onChanged: (v) async {
             setState(() => _biometric = v);
-            widget.onBiometricChanged?.call(v);
+            final ok = await widget.onBiometricChanged?.call(v);
+            if (ok == false && mounted) {
+              setState(() {
+                _biometric = !v;
+                _status = 'Set up a fingerprint or face unlock in your phone settings first.';
+              });
+            }
           },
         ),
         const Divider(),

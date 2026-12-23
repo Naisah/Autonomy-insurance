@@ -1,6 +1,7 @@
 import 'package:dart_shared/theme/theme.dart';
 import 'package:flutter/material.dart';
 
+import '../features/biometric/biometric_lock.dart';
 import '../shared/session.dart';
 import '../shared/states.dart';
 import 'routes.dart';
@@ -9,13 +10,15 @@ import 'tabs.dart';
 /// Root of the signed-in app (T081): picks sign-in, the expired state, the web-only state for
 /// Manager and Admin, or the role's tabs.
 class AppShell extends StatelessWidget {
-  const AppShell({super.key, required this.session});
+  const AppShell({super.key, required this.session, this.lock});
   final SessionController session;
+  final BiometricLock? lock;
 
   @override
   Widget build(BuildContext context) {
+    final lock = this.lock;
     return ListenableBuilder(
-      listenable: session,
+      listenable: lock == null ? session : Listenable.merge([session, lock]),
       builder: (context, _) {
         switch (session.status) {
           case SessionStatus.loading:
@@ -36,16 +39,41 @@ class AppShell extends StatelessWidget {
                 ),
               );
             }
-            return RoleTabs(user: user, tabs: tabs, onSignOut: session.signOut, session: session);
+            final app = RoleTabs(user: user, tabs: tabs, onSignOut: session.signOut, session: session, lock: lock);
+            if (lock == null || !lock.locked) return app;
+            // The tabs stay mounted under the lock, so unlocking returns to the same screen.
+            return Stack(children: [
+              ExcludeSemantics(child: Offstage(child: app)),
+              BiometricGate(
+                key: const Key('biometric-gate'),
+                checker: _LockChecker(lock),
+                hasValidSession: true,
+                promptOnOpen: true,
+                onUnlocked: lock.unlock,
+                onPasswordFallback: session.signOut,
+                child: const SizedBox.shrink(),
+              ),
+            ]);
         }
       },
     );
   }
 }
 
+/// Runs the check through the lock, so the system prompt does not re-lock the app.
+class _LockChecker implements BiometricChecker {
+  const _LockChecker(this.lock);
+  final BiometricLock lock;
+  @override
+  Future<bool> isSupported() => lock.checker.isSupported();
+  @override
+  Future<bool> authenticate(String reason) => lock.authenticate(reason);
+}
+
 class RoleTabs extends StatefulWidget {
-  const RoleTabs({super.key, required this.user, required this.tabs, required this.onSignOut, required this.session});
+  const RoleTabs({super.key, required this.user, required this.tabs, required this.onSignOut, required this.session, this.lock});
   final SessionController session;
+  final BiometricLock? lock;
   final SessionUser user;
   final List<TabSpec> tabs;
   final VoidCallback onSignOut;
@@ -84,7 +112,7 @@ class _RoleTabsState extends State<RoleTabs> {
                 style: AppText.bodySm.copyWith(color: AppColors.onSecondaryContainer),
               ),
             ),
-          Expanded(child: MobileRoutes.tab(context, widget.user.role, tab.label, TabContext(session: widget.session, goTo: _goTo))),
+          Expanded(child: MobileRoutes.tab(context, widget.user.role, tab.label, TabContext(session: widget.session, goTo: _goTo, lock: widget.lock))),
         ],
       ),
       bottomNavigationBar: NavigationBar(

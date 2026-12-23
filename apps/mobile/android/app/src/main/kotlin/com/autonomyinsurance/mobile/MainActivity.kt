@@ -3,14 +3,15 @@ package com.autonomyinsurance.mobile
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
-import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 
 // Deep links for the Rewards SSO hand-off (spec 03 section 9.1), without a plugin:
 // "initialLink" returns the link that started the app (once), "open" starts another app's link,
 // and links that arrive while the app runs are sent to Dart as "link".
-class MainActivity : FlutterActivity() {
+// FlutterFragmentActivity is needed by local_auth for the fingerprint prompt (story A5).
+class MainActivity : FlutterFragmentActivity() {
     private var channel: MethodChannel? = null
     private var initialLink: String? = null
 
