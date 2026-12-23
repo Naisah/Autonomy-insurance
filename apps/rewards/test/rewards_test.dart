@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rewards/features/auth/pkce.dart';
 import 'package:rewards/features/auth/rewards_session.dart';
+import 'package:rewards/features/auth/sign_in_screen.dart';
 import 'package:rewards/features/home/rewards_home_screen.dart';
 import 'package:rewards/features/rewards_api.dart';
 import 'package:rewards/features/status/rewards_status_screen.dart';
@@ -16,6 +17,8 @@ class _FakeAuthApi implements RewardsAuthApi {
   bool failRefresh = false;
   String? lastCode;
   String? lastVerifier;
+  Object? loginError;
+  int logins = 0;
 
   @override
   Future<RewardsTokenPair> exchangeSso({required String code, required String codeVerifier}) async {
@@ -29,11 +32,15 @@ class _FakeAuthApi implements RewardsAuthApi {
   }
 
   @override
-  Future<RewardsTokenPair> login({required String email, required String password}) async => RewardsTokenPair(
-        accessToken: 'acc-1',
-        refreshToken: 'ref-1',
-        user: RewardsUserInfo(id: 'u1', fullName: 'Elena Rostova', role: role),
-      );
+  Future<RewardsTokenPair> login({required String email, required String password}) async {
+    logins++;
+    if (loginError != null) throw loginError!;
+    return RewardsTokenPair(
+      accessToken: 'acc-1',
+      refreshToken: 'ref-1',
+      user: RewardsUserInfo(id: 'u1', fullName: 'Elena Rostova', role: role),
+    );
+  }
 
   @override
   Future<({String accessToken, String refreshToken})> refresh(String refreshToken) async {
@@ -282,5 +289,30 @@ void main() {
       await tester.pumpAndSettle();
       expect(isLink(links.opened.single, mainAuthorize), isTrue);
     });
+  });
+
+  testWidgets('email sign-in: empty, bad email, wrong password and lockout each say what to do', (tester) async {
+    final auth = _FakeAuthApi();
+    await tester.pumpWidget(MaterialApp(home: RewardsSignInScreen(session: RewardsSessionController(auth))));
+    Future<void> submit(String email, String password) async {
+      await tester.enterText(find.byKey(const Key('rewards-email')), email);
+      await tester.enterText(find.byKey(const Key('rewards-password')), password);
+      await tester.tap(find.byKey(const Key('rewards-login')));
+      await tester.pumpAndSettle();
+    }
+
+    await submit('', '');
+    expect(find.text('Enter your email and password.'), findsOneWidget);
+    await submit('elena@example', 'x');
+    expect(find.text('Enter a valid email address.'), findsOneWidget);
+    expect(auth.logins, 0);
+
+    auth.loginError = const RewardsUnauthorized();
+    await submit('elena.rostova@example.com', 'wrong');
+    expect(find.text('Email or password is incorrect. Check both and try again.'), findsOneWidget);
+
+    auth.loginError = const RewardsBlocked(240);
+    await submit('elena.rostova@example.com', 'wrong');
+    expect(find.text('For your security, sign-in is paused. Try again in 4 minutes.'), findsOneWidget);
   });
 }

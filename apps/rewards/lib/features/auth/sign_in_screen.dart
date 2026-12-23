@@ -27,16 +27,34 @@ class _RewardsSignInScreenState extends State<RewardsSignInScreen> {
     super.dispose();
   }
 
+  static final _emailShape = RegExp(r'^\S+@\S+\.\S{2,}$');
+
   Future<void> _submit() async {
     if (_busy) return;
+    final email = _email.text.trim();
+    if (email.isEmpty || _password.text.isEmpty) {
+      setState(() => _error = 'Enter your email and password.');
+      return;
+    }
+    if (!_emailShape.hasMatch(email)) {
+      setState(() => _error = 'Enter a valid email address.');
+      return;
+    }
     setState(() {
       _busy = true;
       _error = null;
     });
     try {
-      await widget.session.signInWithPassword(email: _email.text.trim(), password: _password.text);
+      await widget.session.signInWithPassword(email: email, password: _password.text);
     } on RewardsUnauthorized {
-      if (mounted) setState(() => _error = 'Invalid email or password');
+      if (mounted) setState(() => _error = 'Email or password is incorrect. Check both and try again.');
+    } on RewardsInvalidInput {
+      if (mounted) setState(() => _error = 'Enter a valid email address and your password.');
+    } on RewardsBlocked catch (e) {
+      final minutes = (e.retryAfterSeconds / 60).ceil();
+      if (mounted) {
+        setState(() => _error = 'For your security, sign-in is paused. Try again in $minutes minute${minutes == 1 ? '' : 's'}.');
+      }
     } catch (_) {
       if (mounted) setState(() => _error = 'Could not sign in. Please try again.');
     } finally {
