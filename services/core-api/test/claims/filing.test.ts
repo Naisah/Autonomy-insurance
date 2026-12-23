@@ -29,8 +29,9 @@ describe.skipIf(!up)('client claim filing rules (Postgres)', () => {
     const { estimateRoutes } = await import('../../src/modules/estimates/routes.js');
     const { estimateReviewRoutes } = await import('../../src/modules/estimate-review/routes.js');
     const { claimsRoutes } = await import('../../src/modules/claims/routes.js');
+    const { claimsReviewRoutes } = await import('../../src/modules/claims-review/routes.js');
     app = await buildApp({ modulesDir: path.join(here, 'no-modules') });
-    for (const r of [estimateRoutes, estimateReviewRoutes, claimsRoutes]) await app.register(r({ fetch: fetchJwks, rateLimitMax: 100_000 }));
+    for (const r of [estimateRoutes, estimateReviewRoutes, claimsRoutes, claimsReviewRoutes]) await app.register(r({ fetch: fetchJwks, rateLimitMax: 100_000 }));
     await app.ready();
   }, 120_000);
 
@@ -63,6 +64,22 @@ describe.skipIf(!up)('client claim filing rules (Postgres)', () => {
     }
     expect((await file({ eventDate: '2026-07-01', amountRequested: 1234.56 })).statusCode).toBe(201);
     expect(await prisma.claim.count()).toBe(1);
+  });
+
+  // Guards the race where an agent's Approve and Reject sent at once both succeeded: the claim
+  // ended Approved with "Rejected" in its history, and repeats wrote duplicate history lines.
+  it('one decision wins when several arrive at once; the others are told the claim changed', async () => {
+    const filed = (await file({ eventDate: '2026-07-01', amountRequested: 1000 })).json();
+    const submits = await Promise.all([1, 2, 3].map(() => app.inject({ method: 'POST', url: `/claims/${filed.id}/submit`, headers: bearer(people.elena) })));
+    expect(submits.map((r) => r.statusCode)).toEqual([200, 200, 200]);
+    const decide = (body: object) => app.inject({ method: 'POST', url: `/agent/claims/${filed.id}/decision`, headers: bearer(people.agentA), payload: body });
+    expect((await decide({ action: 'StartReview' })).statusCode).toBe(200);
+    const both = await Promise.all([decide({ action: 'Approve', amountApproved: 900 }), decide({ action: 'Reject', note: 'No' }), decide({ action: 'Approve', amountApproved: 900 })]);
+    const codes = both.map((r) => r.statusCode).sort();
+    expect(codes).toEqual([200, 409, 409]);
+    expect(both.find((r) => r.statusCode === 409)!.json().error.message).toMatch(/changed while you were working on it/);
+    const events = await prisma.claimEvent.findMany({ where: { claimId: filed.id }, orderBy: { createdAt: 'asc' } });
+    expect(events.map((e) => e.toStatus)).toEqual(['Draft', 'Submitted', 'UnderReview', both.find((r) => r.statusCode === 200)!.json().status]);
   });
 
   it('refuses a new claim on a lapsed policy', async () => {

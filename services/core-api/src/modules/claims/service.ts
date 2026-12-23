@@ -240,6 +240,15 @@ export async function addClaimDocument(
   };
 }
 
+// Two requests can read the same status and both pass the checks above. Each move is therefore
+// conditional on the status that was read: the second finds no row and stops, so a claim never gets
+// two decisions (Rejected, then Approved) or a duplicate history line.
+const CHANGED = 'This claim changed while you were working on it. Reload to see where it is now.';
+async function moveClaim(tx: Prisma.TransactionClient, id: string, from: ClaimStatus, data: Record<string, unknown>): Promise<boolean> {
+  const r = await tx.claim.updateMany({ where: { id, status: from }, data });
+  return r.count === 1;
+}
+
 export async function submitClaim(clientUserId: string, id: string) {
   const p = await prisma();
   const c = await p.claim.findUnique({ where: { id }, include: claimInclude });
@@ -248,8 +257,10 @@ export async function submitClaim(clientUserId: string, id: string) {
   if (c.status !== 'Draft') throw new AppError('INVALID_STATE', 'Only Draft claims can be submitted');
 
   const updated = await p.$transaction(async (tx) => {
-    await tx.claim.update({ where: { id }, data: { status: 'Submitted' } });
-    await tx.claimEvent.create({ data: { claimId: id, actorUserId: clientUserId, fromStatus: 'Draft', toStatus: 'Submitted' } });
+    // A repeated submit that lost the race is still a success: the claim is Submitted.
+    if (await moveClaim(tx, id, 'Draft', { status: 'Submitted' })) {
+      await tx.claimEvent.create({ data: { claimId: id, actorUserId: clientUserId, fromStatus: 'Draft', toStatus: 'Submitted' } });
+    }
     return tx.claim.findUniqueOrThrow({ where: { id }, include: claimInclude });
   });
   return toClaimClient(updated);
@@ -262,7 +273,7 @@ export async function replyClaim(clientUserId: string, id: string, note: string)
   if (c.status !== 'NeedsInfo') throw new AppError('INVALID_STATE', 'Claim is not awaiting information');
 
   const updated = await p.$transaction(async (tx) => {
-    await tx.claim.update({ where: { id }, data: { status: 'UnderReview' } });
+    if (!(await moveClaim(tx, id, 'NeedsInfo', { status: 'UnderReview' }))) throw new AppError('INVALID_STATE', CHANGED);
     await tx.claimEvent.create({
       data: { claimId: id, actorUserId: clientUserId, fromStatus: 'NeedsInfo', toStatus: 'UnderReview', note },
     });
@@ -370,7 +381,7 @@ export async function decideClaim(
   if (toStatus === 'Paid') extraData.paidAt = now;
 
   const updated = await p.$transaction(async (tx) => {
-    await tx.claim.update({ where: { id }, data: { status: toStatus, ...extraData } });
+    if (!(await moveClaim(tx, id, c.status, { status: toStatus, ...extraData }))) throw new AppError('INVALID_STATE', CHANGED);
     await tx.claimEvent.create({
       data: { claimId: id, actorUserId: agentUserId, fromStatus: c.status, toStatus, note: input.note?.trim() ?? null },
     });
