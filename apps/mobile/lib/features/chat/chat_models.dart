@@ -1,3 +1,22 @@
+/// A file sent in the chat (contract Attachment, story B5).
+class ChatAttachment {
+  const ChatAttachment({required this.id, required this.fileName, required this.mimeType, required this.sizeBytes});
+
+  factory ChatAttachment.fromJson(Map<String, Object?> j) => ChatAttachment(
+        id: j['id'] as String,
+        fileName: j['fileName'] as String,
+        mimeType: j['mimeType'] as String,
+        sizeBytes: (j['sizeBytes'] as num).toInt(),
+      );
+
+  final String id;
+  final String fileName;
+  final String mimeType;
+  final int sizeBytes;
+
+  bool get isImage => mimeType != 'application/pdf';
+}
+
 /// A chat message as the mobile app shows it (contract Message, plus local send state).
 class ChatMessage {
   const ChatMessage({
@@ -9,12 +28,14 @@ class ChatMessage {
     this.senderName,
     this.senderRole,
     this.clientMessageId,
+    this.attachment,
     this.pending = false,
     this.failed,
   });
 
   factory ChatMessage.fromJson(Map<String, Object?> j) {
     final sender = j['sender'] as Map<String, Object?>?;
+    final file = j['attachment'] as Map<String, Object?>?;
     return ChatMessage(
       id: j['id'] as String,
       conversationId: j['conversationId'] as String,
@@ -24,6 +45,7 @@ class ChatMessage {
       senderName: sender?['fullName'] as String?,
       senderRole: j['senderRole'] as String?,
       clientMessageId: j['clientMessageId'] as String?,
+      attachment: file == null ? null : ChatAttachment.fromJson(file),
     );
   }
 
@@ -37,6 +59,7 @@ class ChatMessage {
   final String? senderName;
   final String? senderRole;
   final String? clientMessageId;
+  final ChatAttachment? attachment;
 
   /// Not yet stored by the server (queued or in flight).
   final bool pending;
@@ -53,6 +76,7 @@ class ChatMessage {
         senderName: senderName,
         senderRole: senderRole,
         clientMessageId: clientMessageId,
+        attachment: attachment,
         pending: pending ?? this.pending,
         failed: clearFailed ? null : (failed ?? this.failed),
       );

@@ -1,5 +1,5 @@
 # T085c Mobile chat attachments (B5)
-Status: Ready. B5 and hosting approved Nov 26, 2026 (branch agent/b5-and-hosting). Start only when that PR and every task in Needs are merged to main.
+Status: Review. B5 and hosting approved Nov 26, 2026 (branch agent/b5-and-hosting).
 Phase: 3
 Tier: T2          Agent: Flutterby
 Stories: B5             Needs: T085a, T090a, T033b
@@ -23,4 +23,11 @@ Done when:
 - [ ] Widget tests: same checks as T063b.
 - [ ] Upload works on the Android emulator against the local stack (noted in the Handoff).
 Questions: (agent writes here, sets Status to Blocked and stops if the spec is silent)
+1. New dependencies (AGENTS.md rule 6), in apps/mobile/pubspec.yaml and pubspec.lock: `file_picker` (the system photo picker and file browser; Flutter has neither), `open_filex` (hands a PDF to the phone's own viewer through a FileProvider) and `path_provider` (the app's temp folder for that PDF). Step 2 says "through the generated client", but the app's chat calls go through its Dio `CoreApi` (no generated Dart client exists for chat), so uploads use that, with Dio's send progress.
+2. The Android photo picker names a photo by its media id (for example `21.png`), so that is the name shown in the chat. Files from the file browser keep their own name.
 Handoff: (agent fills in: what changed, how to run checks, what is left)
+- New apps/mobile/lib/features/chat-attachments: attachments.dart (checks, `HttpAttachmentApi`, picker and viewer behind interfaces, `Attacher` upload state) and attachment_widgets.dart (Attach button with Photo or File, progress and reason line, file chip, image preview).
+- Chat wiring: `ChatMessage.attachment`, `ChatController.add`, `ChatView(attachments:)`; the client and agent chat screens turn it on. A waiting client has no composer, so no Attach. The AI tab has none.
+- A PDF is written to the app's temp folder under its attachment id, never the person's file name, then opened.
+- Checks: `flutter test test/features/chat-attachments` (6 tests), full suite 62 pass, analyze clean.
+- Emulator, local stack (Dec 24): Elena sent a photo from the photo picker and a PDF from Downloads; the image preview opened and the PDF opened in the phone's PDF viewer. Demo data reset afterwards.

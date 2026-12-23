@@ -32,3 +32,4 @@
 | Laptop test run, staff screens and bug fixes (branch claude/project-thread-770pc8) | Claude | 0 | Prisma 6 AI guard blocked the auth reset; auth tests need the servers stopped (locked engine DLL) | not recorded | (pending) |
 | Phase 8 finish (smoke flows, touch targets, reviews, T113 docs) | Claude | 2 | Smoke selectors matched two elements (strict mode); a new Agent took the waiting client, so the smoke test now creates a Manager | not recorded | (pending) |
 | T033b chat attachments API | Claude | 1 | Content route missed the role check that loads the caller (401); the matrix test then showed Admin must be 403 per x-roles | not recorded | (pending) |
+| T063b and T085c chat attachments on web and phone | Claude | 2 | Web helper line wrapped before Send (moved last); a stub PDF was refused by the phone viewer, a real one-page PDF opened | not recorded | (pending) |

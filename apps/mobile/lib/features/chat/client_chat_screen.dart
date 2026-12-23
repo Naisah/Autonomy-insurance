@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../shared/session.dart';
 import '../../shared/states.dart';
+import '../chat-attachments/attachments.dart';
 import 'chat_api.dart';
 import 'chat_controller.dart';
 import 'chat_view.dart';
@@ -11,10 +12,13 @@ const waitingText = "You're waiting for an agent";
 /// mobile/client-chat, agent tab (T085a, stories B1, B3): the client's one conversation with
 /// their agent. A waiting client sees the composer disabled.
 class ClientChatScreen extends StatefulWidget {
-  const ClientChatScreen({super.key, required this.user, required this.rest, required this.transport});
+  const ClientChatScreen({super.key, required this.user, required this.rest, required this.transport, this.attachments});
   final SessionUser user;
   final ChatRest rest;
   final ChatTransport Function() transport;
+
+  /// Files in the chat (B5). Defaults to the device picker and the core-api client behind [rest].
+  final AttachmentKit? attachments;
 
   @override
   State<ClientChatScreen> createState() => _ClientChatScreenState();
@@ -23,6 +27,7 @@ class ClientChatScreen extends StatefulWidget {
 class _ClientChatScreenState extends State<ClientChatScreen> {
   ChatTransport? transport;
   ChatController? controller;
+  late final AttachmentKit? kit = widget.attachments ?? attachmentKitFor(widget.rest);
   bool failed = false;
 
   @override
@@ -74,6 +79,6 @@ class _ClientChatScreenState extends State<ClientChatScreen> {
     }
     final c = controller;
     if (c == null) return const Center(child: CircularProgressIndicator());
-    return ChatView(controller: c, disabledReason: widget.user.agentWaiting ? waitingText : null);
+    return ChatView(controller: c, disabledReason: widget.user.agentWaiting ? waitingText : null, attachments: kit);
   }
 }
