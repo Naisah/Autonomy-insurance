@@ -67,6 +67,13 @@ describe.skipIf(!up)('assignment setting (Postgres)', () => {
     expect((await app.inject({ url: '/settings/estimate-rate', headers: bearer(people.elena) })).json()).toMatchObject({ ...rate, formulaVersion: 'v2' });
   });
 
+  it('saving the same rate again keeps its formula version', async () => {
+    const v1 = { baseRate: 0.7, ageFactorPerYear: 0.032, ageFreeUntil: 25, termFactorPerYear: 0.012 };
+    const put = await app.inject({ method: 'PUT', url: '/settings/estimate-rate', headers: bearer(people.admin), payload: v1 });
+    expect(put.statusCode).toBe(200);
+    expect(put.json()).toMatchObject({ ...v1, formulaVersion: 'v1' });
+  });
+
   it('rejects a rate outside the contract limits', async () => {
     const put = await app.inject({ method: 'PUT', url: '/settings/estimate-rate', headers: bearer(people.admin), payload: { ...rate, ageFreeUntil: 70 } });
     expect(put.statusCode).toBe(400);

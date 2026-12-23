@@ -78,6 +78,13 @@ export function settingsRoutes(authOptions: AuthPluginOptions = {}): FastifyPlug
       const p = await prisma();
       const existing = await p.setting.findUnique({ where: { key: 'estimate.rate' } });
       const prev = (existing?.value as typeof DEFAULT_RATE | undefined) ?? DEFAULT_RATE;
+      // Saving the same four numbers again keeps the version, so a version always means a new rate.
+      const same =
+        prev.baseRate === body.baseRate &&
+        prev.ageFactorPerYear === body.ageFactorPerYear &&
+        prev.ageFreeUntil === body.ageFreeUntil &&
+        prev.termFactorPerYear === body.termFactorPerYear;
+      if (same) return prev;
       const prevNum = Number.parseInt(prev.formulaVersion.replace(/^v/, ''), 10) || 1;
       const next = {
         ...body,
