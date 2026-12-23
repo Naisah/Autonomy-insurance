@@ -87,10 +87,14 @@ describe('Phase 7 web features (T067, T070-T073)', () => {
     expect(screen.getByText(/Payout due date: Dec 15, 2026/)).toBeInTheDocument();
     expect(screen.getByText('Describe what happened to submit the claim.')).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText('Description'), { target: { value: 'Hospital stay' } });
+    // The server takes 2,000 characters and would answer only "Invalid request" past that.
+    expect(screen.getByLabelText('Description')).toHaveAttribute('maxLength', '2000');
     expect(screen.queryByText('Describe what happened to submit the claim.')).not.toBeInTheDocument();
     fireEvent.change(screen.getByLabelText('Amount requested'), { target: { value: '-50' } });
     fireEvent.click(screen.getByRole('button', { name: 'Submit claim' }));
     expect(await screen.findByText('Enter an amount above ₱0.')).toBeInTheDocument();
+    // Retry would only reload the list, so a refused claim offers none.
+    expect(screen.queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument();
   });
 
   it('a client with no policy is told how to get one instead of seeing a claim form', async () => {

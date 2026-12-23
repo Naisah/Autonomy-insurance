@@ -86,6 +86,23 @@ const claimInclude = {
   events: { orderBy: { createdAt: 'asc' as const } },
 };
 
+// Spec 02 D1: an Active policy (checked when the claim is filed), an event inside the cover (from the start date to today), and an
+// amount in whole centavos that is not above the coverage. The database keeps 2 decimals, so
+// 0.001 would round to 0 and fail its check with a 500.
+function checkClaimInput(policy: { status: string; startDate: Date; coverageAmount: unknown }, eventDt: Date, amount: number, now: Date, filing: boolean) {
+  if (filing && policy.status !== 'Active') throw new AppError('VALIDATION', 'Claims can only be filed on an active policy');
+  if (eventDt > manilaToday(now)) throw new AppError('VALIDATION', 'Event date cannot be in the future');
+  if (eventDt < policy.startDate) {
+    throw new AppError('VALIDATION', `Event date cannot be before the policy started (${dateOnly(policy.startDate)})`);
+  }
+  if (amount < 0.01 || Math.abs(Math.round(amount * 100) - amount * 100) > 1e-6) {
+    throw new AppError('VALIDATION', 'Enter an amount of at least 0.01 with up to 2 decimals');
+  }
+  if (amount > Number(policy.coverageAmount)) {
+    throw new AppError('VALIDATION', 'Amount requested cannot exceed policy coverage');
+  }
+}
+
 export async function createClaim(
   clientUserId: string,
   input: { policyId: string; claimType: ClaimType; eventDate: string; amountRequested: number; description: string },
@@ -96,10 +113,7 @@ export async function createClaim(
   if (!policy || policy.clientUserId !== clientUserId) throw new AppError('NOT_FOUND', 'Policy not found');
 
   const eventDt = new Date(`${input.eventDate}T00:00:00.000Z`);
-  if (eventDt > manilaToday(now)) throw new AppError('VALIDATION', 'Event date cannot be in the future');
-  if (input.amountRequested > Number(policy.coverageAmount)) {
-    throw new AppError('VALIDATION', 'Amount requested cannot exceed policy coverage');
-  }
+  checkClaimInput(policy, eventDt, input.amountRequested, now, true);
 
   // Two claims started at once can read the same next number: the unique index rejects the
   // second, which then retries with a fresh number.
@@ -190,11 +204,8 @@ export async function updateClientClaim(
     throw new AppError('INVALID_STATE', 'Claim can only be edited in Draft or NeedsInfo');
   }
   const eventDt = input.eventDate ? new Date(`${input.eventDate}T00:00:00.000Z`) : c.eventDate;
-  if (eventDt > manilaToday(now)) throw new AppError('VALIDATION', 'Event date cannot be in the future');
   const amt = input.amountRequested ?? Number(c.amountRequested);
-  if (amt > Number(c.policy.coverageAmount)) {
-    throw new AppError('VALIDATION', 'Amount requested cannot exceed policy coverage');
-  }
+  checkClaimInput(c.policy, eventDt, amt, now, false);
 
   const updated = await p.claim.update({
     where: { id },

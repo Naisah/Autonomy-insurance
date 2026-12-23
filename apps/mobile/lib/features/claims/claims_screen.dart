@@ -55,7 +55,7 @@ class _ClaimsScreenState extends State<ClaimsScreen> {
 
   void _say(String text) => ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text(text)));
 
-  /// Pick one of the client's policies, a type, an amount above 0 and a description.
+  /// Pick one of the client's policies, a type, the event date, an amount above 0 and a description.
   Future<void> _openFileClaim() async {
     List<ClaimPolicy> policies;
     try {
@@ -84,7 +84,7 @@ class _ClaimsScreenState extends State<ClaimsScreen> {
       final filed = await widget.api.fileAndSubmit(
         policyId: form.policyId,
         claimType: form.claimType,
-        eventDate: DateTime.now().toIso8601String().substring(0, 10),
+        eventDate: form.eventDate,
         amountRequested: form.amount,
         description: form.description,
       );
@@ -171,7 +171,9 @@ class _ClaimsScreenState extends State<ClaimsScreen> {
   }
 }
 
-typedef _ClaimForm = ({String policyId, String claimType, double amount, String description});
+typedef _ClaimForm = ({String policyId, String claimType, String eventDate, double amount, String description});
+
+String _isoDay(DateTime d) => '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
 
 /// The claim form. It owns its text controllers, so they live until the dialog has closed.
 class _FileClaimDialog extends StatefulWidget {
@@ -187,6 +189,9 @@ class _FileClaimDialogState extends State<_FileClaimDialog> {
   final _description = TextEditingController();
   late String _policyId = widget.policies.first.id;
   String _claimType = 'CriticalIllness';
+  // Spec 02 D1: the client names the event date (not in the future). The server also refuses a
+  // date before the policy started and says so.
+  DateTime _eventDate = DateUtils.dateOnly(DateTime.now());
   String? _amountError;
   String? _descError;
 
@@ -205,7 +210,21 @@ class _FileClaimDialogState extends State<_FileClaimDialog> {
       _descError = description.isEmpty ? 'Describe what happened' : null;
     });
     if (_amountError != null || _descError != null) return;
-    Navigator.of(context).pop<_ClaimForm>((policyId: _policyId, claimType: _claimType, amount: amount!, description: description));
+    Navigator.of(context).pop<_ClaimForm>(
+      (policyId: _policyId, claimType: _claimType, eventDate: _isoDay(_eventDate), amount: amount!, description: description),
+    );
+  }
+
+  Future<void> _pickEventDate() async {
+    final today = DateUtils.dateOnly(DateTime.now());
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _eventDate,
+      firstDate: DateTime(2000),
+      lastDate: today,
+      helpText: 'When did it happen?',
+    );
+    if (picked != null) setState(() => _eventDate = picked);
   }
 
   @override
@@ -234,6 +253,16 @@ class _FileClaimDialogState extends State<_FileClaimDialog> {
                 DropdownMenuItem(value: 'Death', child: Text('Death')),
               ],
               onChanged: (v) => setState(() => _claimType = v ?? 'CriticalIllness'),
+            ),
+            const SizedBox(height: AppSpacing.gutterSm),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: OutlinedButton.icon(
+                key: const Key('claim-event-date'),
+                onPressed: _pickEventDate,
+                icon: const Icon(Icons.event),
+                label: Text('Event date: ${day(_isoDay(_eventDate))}'),
+              ),
             ),
             TextField(
               key: const Key('claim-amount'),

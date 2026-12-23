@@ -43,6 +43,8 @@ export function ClientClaimsView() {
   const [description, setDescription] = useState('');
   const [replyNote, setReplyNote] = useState('');
   const [error, setError] = useState<string | null>(null);
+  // A refused claim shows at the form, without Retry: Retry reloads the list and would not resend it.
+  const [formError, setFormError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   const load = async () => {
@@ -69,11 +71,11 @@ export function ClientClaimsView() {
     // The server only says "Invalid request" for these, so name the field here.
     const amount = Number(amountRequested);
     if (!amountRequested.trim() || !Number.isFinite(amount) || amount <= 0) {
-      setError('Enter an amount above ₱0.');
+      setFormError('Enter an amount above ₱0.');
       return;
     }
     setBusy(true);
-    setError(null);
+    setFormError(null);
     try {
       const created = (await api('post', '/claims', {
         body: { policyId, claimType, eventDate, amountRequested: amount, description: description.trim() },
@@ -83,7 +85,7 @@ export function ClientClaimsView() {
       setSelected(submitted);
       await load();
     } catch (e: unknown) {
-      setError(e instanceof ApiError ? e.message : 'Something went wrong');
+      setFormError(e instanceof ApiError ? e.message : 'Something went wrong');
     } finally {
       setBusy(false);
     }
@@ -190,6 +192,7 @@ export function ClientClaimsView() {
           <textarea
             aria-label="Description"
             rows={2}
+            maxLength={2000}
             aria-describedby="claim-description-hint"
             value={description}
             onChange={(e) => setDescription(e.target.value)}
@@ -199,6 +202,11 @@ export function ClientClaimsView() {
         {!description.trim() && (
           <p id="claim-description-hint" className="font-body text-body-sm text-on-surface-muted">
             Describe what happened to submit the claim.
+          </p>
+        )}
+        {formError && (
+          <p role="alert" className="font-body text-body-sm text-error">
+            {formError}
           </p>
         )}
         <button
