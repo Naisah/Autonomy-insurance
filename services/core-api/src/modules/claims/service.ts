@@ -130,15 +130,7 @@ export async function createClaim(
   const eventDt = new Date(`${input.eventDate}T00:00:00.000Z`);
   checkClaimInput(policy, eventDt, input.amountRequested, now, true);
 
-  // Two claims started at once can read the same next number: the unique index rejects the
-  // second, which then retries with a fresh number.
-  for (let attempt = 1; ; attempt++) {
-    try {
-      return await createDraft(p, clientUserId, input, eventDt);
-    } catch (err) {
-      if (attempt >= 5 || !isUnique(err)) throw err;
-    }
-  }
+  return createDraft(p, clientUserId, input, eventDt);
 }
 
 const FIRST_CLAIM_NUMBER = 1042;
@@ -162,7 +154,6 @@ async function createDraft(
   const claim = await p.$transaction(async (tx) => {
     const created = await tx.claim.create({
       data: {
-        claimNumber: await nextClaimNumber(tx),
         clientUserId,
         policyId: input.policyId,
         claimType: input.claimType,
@@ -285,14 +276,24 @@ export async function submitClaim(clientUserId: string, id: string) {
   if (c.status === 'Submitted') return toClaimClient(c, await namesFor(p, [c])); // idempotent
   if (c.status !== 'Draft') throw new AppError('INVALID_STATE', 'Only Draft claims can be submitted');
 
-  const updated = await p.$transaction(async (tx) => {
-    // A repeated submit that lost the race is still a success: the claim is Submitted.
-    if (await moveClaim(tx, id, 'Draft', { status: 'Submitted', submittedAt: new Date() })) {
-      await tx.claimEvent.create({ data: { claimId: id, actorUserId: clientUserId, fromStatus: 'Draft', toStatus: 'Submitted' } });
+  // Submit creates the CLM- number (spec 02 D1, spec 04). Two claims submitted at once can read the
+  // same next number: the unique index rejects the second, which then retries with a fresh number.
+  const agent = (await p.directoryUser.findUnique({ where: { userId: clientUserId }, select: { reportsTo: true } }))?.reportsTo ?? null;
+  for (let attempt = 1; ; attempt++) {
+    try {
+      const updated = await p.$transaction(async (tx) => {
+        // A repeated submit that lost the race is still a success: the claim is Submitted.
+        const data = { status: 'Submitted', submittedAt: new Date(), claimNumber: await nextClaimNumber(tx), assignedAgentUserId: agent };
+        if (await moveClaim(tx, id, 'Draft', data)) {
+          await tx.claimEvent.create({ data: { claimId: id, actorUserId: clientUserId, fromStatus: 'Draft', toStatus: 'Submitted' } });
+        }
+        return tx.claim.findUniqueOrThrow({ where: { id }, include: claimInclude });
+      });
+      return toClaimClient(updated, await namesFor(p, [updated]));
+    } catch (err) {
+      if (attempt >= 5 || !isUnique(err)) throw err;
     }
-    return tx.claim.findUniqueOrThrow({ where: { id }, include: claimInclude });
-  });
-  return toClaimClient(updated, await namesFor(p, [updated]));
+  }
 }
 
 export async function replyClaim(clientUserId: string, id: string, note: string) {

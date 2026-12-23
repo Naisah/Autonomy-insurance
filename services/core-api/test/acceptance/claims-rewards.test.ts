@@ -72,6 +72,7 @@ describe.skipIf(!up)('spec 02 claims and reward results (Postgres)', () => {
       expect((await draft({ claimType: 'Hospitalization' })).statusCode).toBe(400);
       const d = (await draft()).json();
       expect(d.status).toBe('Draft');
+      expect(d.claimNumber).toBeNull();
       // A draft is private to the client: the agent does not see it.
       expect((await app.inject({ method: 'GET', url: `/agent/claims/${d.id}`, headers: bearer(people.agentA) })).statusCode).toBe(404);
       const s = (await submit(d.id)).json();
