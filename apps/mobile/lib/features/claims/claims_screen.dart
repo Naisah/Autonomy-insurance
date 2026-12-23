@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 
 import '../../shared/states.dart';
 import '../../shared/words.dart';
+import '../policy/policy_screen.dart' show day;
 import 'claims_api.dart';
 
 /// mobile/claims screen (T088, stories D1, D2).
@@ -136,7 +137,7 @@ class _ClaimsScreenState extends State<ClaimsScreen> {
                   if (_selected!.payoutDueDate != null) ...[
                     const SizedBox(height: AppSpacing.gutterXs),
                     Text(
-                      'Payout due: ${_selected!.payoutDueDate}${_selected!.reasonLabel != null ? ' · ${_selected!.reasonLabel}' : ''}',
+                      'Payout due: ${day(_selected!.payoutDueDate!)}${_selected!.reasonLabel != null ? ' · ${_selected!.reasonLabel}' : ''}',
                       style: AppText.bodySm.copyWith(color: AppColors.primary),
                     ),
                   ],

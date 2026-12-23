@@ -5,6 +5,9 @@ import { Link } from '../../shared/ui/Link';
 import { Skeleton } from '../../shared/ui/Skeleton';
 import { words } from '../../shared/ui/words';
 
+// A date-only ISO string in words, like the policy page ("Jan 3, 2027").
+const day = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-PH', { year: 'numeric', month: 'short', day: 'numeric', timeZone: 'UTC' });
+
 // web/client-claims (T070, stories D1, D2): list claims, file new claim, view timeline, reply to NeedsInfo.
 
 export interface ClaimItem {
@@ -246,7 +249,7 @@ export function ClientClaimsView() {
           <p className="font-body text-body-md">{selected.description}</p>
           {selected.payoutDueDate && (
             <p className="font-body text-body-sm text-on-surface-strong">
-              Payout due date: {selected.payoutDueDate}
+              Payout due date: {day(selected.payoutDueDate)}
               {selected.reasonLabel ? ` · ${selected.reasonLabel}` : ''}
             </p>
           )}

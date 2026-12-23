@@ -108,7 +108,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('CLM-1001 · Critical illness'));
     await tester.pumpAndSettle();
-    expect(find.textContaining('Payout due: 2026-12-15'), findsOneWidget);
+    expect(find.textContaining('Payout due: Dec 15, 2026'), findsOneWidget);
     await tester.enterText(find.byKey(const Key('claim-reply-input')), 'Attached receipt');
     await tester.tap(find.byKey(const Key('claim-reply-send')));
     await tester.pumpAndSettle();
