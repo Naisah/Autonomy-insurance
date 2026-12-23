@@ -107,6 +107,14 @@ void main() {
     expect(api.calls, ['create 30/1000000/20']);
   });
 
+  // Guards the bug where sending with the server down said only "Something went wrong".
+  testWidgets('no answer from the server says to check the connection', (tester) async {
+    await pump(tester, api: _OfflineEstimateApi());
+    await tester.tap(find.byKey(const Key('send')));
+    await tester.pumpAndSettle();
+    expect(find.text("Couldn't reach the server. Check your connection and try again."), findsOneWidget);
+  });
+
   testWidgets('send saves first, then sends; a sent estimate is read-only', (tester) async {
     final api = await pump(tester);
     await tester.enterText(find.byKey(const Key('coverage')), '2000000');
@@ -132,4 +140,9 @@ void main() {
     await tester.pumpAndSettle();
     expect(api.calls, ['update e7']);
   });
+}
+
+class _OfflineEstimateApi extends FakeEstimateApi {
+  @override
+  Future<EstimateItem> create(EstimateInputs i) async => throw Exception('connection refused');
 }

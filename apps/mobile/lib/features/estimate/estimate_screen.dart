@@ -85,7 +85,8 @@ class _EstimateScreenState extends State<EstimateScreen> {
       if (mounted) setState(() => serverErrors = e.fields);
       _toast(e.message);
     } catch (_) {
-      _toast('Something went wrong');
+      // No answer from the server (offline, or it is down): say so, like the other screens do.
+      _toast("Couldn't reach the server. Check your connection and try again.");
     } finally {
       if (mounted) setState(() => busy = false);
     }
