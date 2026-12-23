@@ -35,3 +35,4 @@
 | T033b chat attachments API | Claude | 1 | Content route missed the role check that loads the caller (401); the matrix test then showed Admin must be 403 per x-roles | not recorded | (pending) |
 | T063b and T085c chat attachments on web and phone | Claude | 2 | Web helper line wrapped before Send (moved last); a stub PDF was refused by the phone viewer, a real one-page PDF opened | not recorded | (pending) |
 | Edge-case passes and fixes (BUG-2026-12-24-7) | Claude | 3 | A start-date rule for claims was not in spec 02 D1 and blocked claims on new policies; removed and asked in the bug file. Hidden text for screen readers doubled claim numbers in tests; used aria-label | not recorded | (pending) |
+| Spec 02 review, criterion by criterion (BUG-2026-12-24-8) | Claude | 3 | Found gaps by reading each criterion against the code and contract, not the tests; fixed only contradictions and listed unmet requirements and questions | not recorded | (pending) |
