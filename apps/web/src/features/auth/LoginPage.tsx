@@ -8,7 +8,7 @@ import { AuthLayout } from './AuthLayout';
 import { Field, FormAlert, SubmitButton } from './fields';
 import { formatCountdown, nextPath } from './password';
 
-type Failure = { kind: 'credentials' } | { kind: 'blocked'; until: number } | { kind: 'error'; message: string } | null;
+type Failure = { kind: 'credentials' } | { kind: 'input'; title: string } | { kind: 'blocked'; until: number } | { kind: 'error'; message: string } | null;
 
 export default function LoginPage() {
   const { signIn } = useSession();
@@ -30,10 +30,19 @@ export default function LoginPage() {
   async function submit(e: FormEvent) {
     e.preventDefault();
     if (busy || blocked) return;
+    // Catch an empty form or a mistyped email here, instead of calling it a wrong password.
+    if (!email.trim() || !password) {
+      setFailure({ kind: 'input', title: 'Enter your email and password' });
+      return;
+    }
+    if (!/^\S+@\S+\.\S{2,}$/.test(email.trim())) {
+      setFailure({ kind: 'input', title: 'Enter a valid email address' });
+      return;
+    }
     setBusy(true);
     setFailure(null);
     try {
-      const result = (await api('post', '/auth/login', { body: { email, password, client: 'web' }, skipRefresh: true })) as unknown as {
+      const result = (await api('post', '/auth/login', { body: { email: email.trim(), password, client: 'web' }, skipRefresh: true })) as unknown as {
         accessToken: string;
         user: SessionUser;
       };
@@ -72,6 +81,7 @@ export default function LoginPage() {
           </Link>
         </p>
       </div>
+      {failure?.kind === 'input' && <FormAlert title={failure.title} />}
       {failure?.kind === 'credentials' && <FormAlert title="Email or password is incorrect" text="Check both and try again." />}
       {blocked && (
         <FormAlert title="Too many failed attempts" text={`For your security, sign-in is paused. Try again in ${formatCountdown(secondsLeft)}.`} />

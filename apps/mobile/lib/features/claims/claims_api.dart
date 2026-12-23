@@ -1,3 +1,5 @@
+import 'package:dio/dio.dart';
+
 import '../../shared/core_api.dart';
 
 /// mobile/claims data (T088, stories D1, D2).
@@ -47,8 +49,18 @@ class ClaimSummary {
   final List<({String toStatus, String? note})> timeline;
 }
 
+/// A policy a claim can be filed against.
+typedef ClaimPolicy = ({String id, String policyNumber});
+
+/// A refused claim, with the server's message when it gave one.
+class ClaimRefused implements Exception {
+  const ClaimRefused(this.message);
+  final String message;
+}
+
 abstract interface class ClaimsApi {
   Future<List<ClaimSummary>> list();
+  Future<List<ClaimPolicy>> policies();
   Future<ClaimSummary> fileAndSubmit({
     required String policyId,
     required String claimType,
@@ -70,6 +82,15 @@ class HttpClaimsApi implements ClaimsApi {
       });
 
   @override
+  Future<List<ClaimPolicy>> policies() => core.run((dio, o) async {
+        final res = await dio.get<Map<String, Object?>>('/policies', options: o);
+        return [
+          for (final j in (res.data!['items'] as List).cast<Map<String, Object?>>())
+            (id: j['id'] as String, policyNumber: j['policyNumber'] as String),
+        ];
+      });
+
+  @override
   Future<ClaimSummary> fileAndSubmit({
     required String policyId,
     required String claimType,
@@ -78,7 +99,9 @@ class HttpClaimsApi implements ClaimsApi {
     required String description,
   }) =>
       core.run((dio, o) async {
-        final created = await dio.post<Map<String, Object?>>(
+        final Response<Map<String, Object?>> created;
+        try {
+          created = await dio.post<Map<String, Object?>>(
           '/claims',
           data: {
             'policyId': policyId,
@@ -89,6 +112,15 @@ class HttpClaimsApi implements ClaimsApi {
           },
           options: o,
         );
+        } on DioException catch (e) {
+          final status = e.response?.statusCode;
+          if (status == 400 || status == 409 || status == 422) {
+            final err = (e.response?.data is Map) ? (e.response!.data as Map)['error'] : null;
+            final msg = err is Map ? err['message'] : null;
+            throw ClaimRefused(msg is String && msg != 'Invalid request' ? msg : 'Check the claim details and try again.');
+          }
+          rethrow;
+        }
         final id = created.data!['id'] as String;
         final sub = await dio.post<Map<String, Object?>>('/claims/$id/submit', options: o);
         return ClaimSummary.fromJson(sub.data!);

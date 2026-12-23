@@ -1,3 +1,4 @@
+import 'package:dart_shared/links.dart';
 import 'package:dart_shared/theme/theme.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
@@ -8,6 +9,24 @@ import '../../shared/states.dart';
 
 /// mobile/sso (T091, story G1): main-app SSO authorizer for the Rewards app.
 /// Never reads or sends a password; non-client roles cannot authorize.
+
+/// A Rewards sign-in request from `autonomy://sso/authorize`. Only the Rewards callback is
+/// accepted as the redirect, so a code never goes to another app.
+class SsoRequest {
+  const SsoRequest(this.challenge);
+  final String challenge;
+
+  static final _challenge = RegExp(r'^[A-Za-z0-9\-._~]{43,128}$');
+
+  static SsoRequest? parse(Uri uri) {
+    if (!isLink(uri, mainAuthorize)) return null;
+    final challenge = uri.queryParameters['challenge'] ?? '';
+    if (uri.queryParameters['redirect'] != rewardsCallback || !_challenge.hasMatch(challenge)) return null;
+    return SsoRequest(challenge);
+  }
+
+  Uri reply(Map<String, String> params) => Uri.parse(rewardsCallback).replace(queryParameters: params);
+}
 
 abstract interface class SsoApi {
   Future<({String code, int expiresInSeconds})> authorize({
@@ -64,6 +83,7 @@ class SsoConfirmScreen extends StatefulWidget {
     required this.api,
     required this.onAuthorized,
     this.onCancel,
+    this.onClientOnly,
   });
 
   final SessionUser user;
@@ -71,6 +91,9 @@ class SsoConfirmScreen extends StatefulWidget {
   final SsoApi api;
   final void Function(String code) onAuthorized;
   final VoidCallback? onCancel;
+
+  /// Staff accounts: tell the Rewards app to show its client-only screen.
+  final VoidCallback? onClientOnly;
 
   @override
   State<SsoConfirmScreen> createState() => _SsoConfirmScreenState();
@@ -100,10 +123,12 @@ class _SsoConfirmScreenState extends State<SsoConfirmScreen> {
   @override
   Widget build(BuildContext context) {
     if (widget.user.role != AppRole.client) {
-      return const Scaffold(
+      return Scaffold(
         body: StateView(
           title: 'Client only',
           message: 'Autonomy Rewards is available for Client accounts only.',
+          actionLabel: widget.onClientOnly == null ? null : 'Back to Rewards',
+          onAction: widget.onClientOnly,
         ),
       );
     }

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../../shared/states.dart';
 import '../dashboard/client_home_screen.dart' show DashCard, peso;
 import 'policy_api.dart';
+import '../../shared/words.dart';
 
 /// mobile/client-policy (T087, stories C5, G5, same rules as web T066): details, the schedule
 /// with Upcoming, Paid and Overdue chips and effective due dates, the extension card only when
@@ -130,7 +131,7 @@ class _PolicyScreenState extends State<PolicyScreen> {
               _row('Term', '${p.termYears} years'),
               _row('Monthly premium', peso(p.monthlyPremium)),
               _row('Start date', day(p.startDate)),
-              _row('Status', p.status),
+              _row('Status', words(p.status)),
               _row('Agent', p.agentName ?? 'Not assigned'),
               _row(
                 'Beneficiaries',

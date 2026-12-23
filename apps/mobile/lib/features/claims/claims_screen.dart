@@ -2,6 +2,7 @@ import 'package:dart_shared/theme/theme.dart';
 import 'package:flutter/material.dart';
 
 import '../../shared/states.dart';
+import '../../shared/words.dart';
 import 'claims_api.dart';
 
 /// mobile/claims screen (T088, stories D1, D2).
@@ -51,56 +52,48 @@ class _ClaimsScreenState extends State<ClaimsScreen> {
     await _load();
   }
 
+  void _say(String text) => ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text(text)));
+
+  /// Pick one of the client's policies, a type, an amount above 0 and a description.
   Future<void> _openFileClaim() async {
-    final policyCtrl = TextEditingController();
-    final amountCtrl = TextEditingController(text: '10000');
-    final descCtrl = TextEditingController();
-    var claimType = 'CriticalIllness';
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setS) => AlertDialog(
-          title: const Text('File a claim'),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                TextField(controller: policyCtrl, decoration: const InputDecoration(labelText: 'Policy ID')),
-                DropdownButton<String>(
-                  value: claimType,
-                  isExpanded: true,
-                  items: const [
-                    DropdownMenuItem(value: 'CriticalIllness', child: Text('Critical illness')),
-                    DropdownMenuItem(value: 'Disability', child: Text('Disability')),
-                    DropdownMenuItem(value: 'Death', child: Text('Death')),
-                  ],
-                  onChanged: (v) => setS(() => claimType = v ?? 'CriticalIllness'),
-                ),
-                TextField(controller: amountCtrl, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Amount requested')),
-                TextField(controller: descCtrl, decoration: const InputDecoration(labelText: 'Description')),
-              ],
-            ),
-          ),
-          actions: [
-            TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Cancel')),
-            FilledButton(onPressed: () => Navigator.of(ctx).pop(true), child: const Text('Submit')),
-          ],
-        ),
-      ),
-    );
-    if (ok == true && policyCtrl.text.trim().isNotEmpty && descCtrl.text.trim().isNotEmpty) {
-      await widget.api.fileAndSubmit(
-        policyId: policyCtrl.text.trim(),
-        claimType: claimType,
-        eventDate: DateTime.now().toIso8601String().substring(0, 10),
-        amountRequested: double.tryParse(amountCtrl.text.trim()) ?? 10000,
-        description: descCtrl.text.trim(),
-      );
-      await _load();
+    List<ClaimPolicy> policies;
+    try {
+      policies = await widget.api.policies();
+    } catch (_) {
+      _say('Could not load your policies. Please try again.');
+      return;
     }
-    policyCtrl.dispose();
-    amountCtrl.dispose();
-    descCtrl.dispose();
+    if (!mounted) return;
+    if (policies.isEmpty) {
+      await showDialog<void>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('No policy yet'),
+          content: const Text(
+            'You need a policy before you can file a claim. Send an estimate to your agent, and the policy appears here once it is approved.',
+          ),
+          actions: [FilledButton(onPressed: () => Navigator.of(ctx).pop(), child: const Text('OK'))],
+        ),
+      );
+      return;
+    }
+    final form = await showDialog<_ClaimForm>(context: context, builder: (_) => _FileClaimDialog(policies: policies));
+    if (form == null) return;
+    try {
+      final filed = await widget.api.fileAndSubmit(
+        policyId: form.policyId,
+        claimType: form.claimType,
+        eventDate: DateTime.now().toIso8601String().substring(0, 10),
+        amountRequested: form.amount,
+        description: form.description,
+      );
+      _say(filed.claimNumber == null ? 'Claim submitted.' : 'Claim ${filed.claimNumber} submitted.');
+    } on ClaimRefused catch (e) {
+      _say(e.message);
+    } catch (_) {
+      _say('Could not file the claim. Please try again.');
+    }
+    await _load();
   }
 
   @override
@@ -124,8 +117,8 @@ class _ClaimsScreenState extends State<ClaimsScreen> {
         for (final c in items)
           Card(
             child: ListTile(
-              title: Text('${c.claimNumber ?? 'Draft'} · ${c.claimType}'),
-              subtitle: Text('Policy ${c.policyNumber} · ${c.status}'),
+              title: Text('${c.claimNumber ?? 'Draft'} · ${words(c.claimType)}'),
+              subtitle: Text('Policy ${c.policyNumber} · ${words(c.status)}'),
               onTap: () => setState(() => _selected = c),
             ),
           ),
@@ -137,7 +130,7 @@ class _ClaimsScreenState extends State<ClaimsScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('${_selected!.claimNumber ?? 'Draft'} (${_selected!.status})', style: AppText.titleMd),
+                  Text('${_selected!.claimNumber ?? 'Draft'} (${words(_selected!.status)})', style: AppText.titleMd),
                   const SizedBox(height: AppSpacing.gutterXs),
                   Text(_selected!.description, style: AppText.bodyMd),
                   if (_selected!.payoutDueDate != null) ...[
@@ -172,6 +165,93 @@ class _ClaimsScreenState extends State<ClaimsScreen> {
             ),
           ),
         ],
+      ],
+    );
+  }
+}
+
+typedef _ClaimForm = ({String policyId, String claimType, double amount, String description});
+
+/// The claim form. It owns its text controllers, so they live until the dialog has closed.
+class _FileClaimDialog extends StatefulWidget {
+  const _FileClaimDialog({required this.policies});
+  final List<ClaimPolicy> policies;
+
+  @override
+  State<_FileClaimDialog> createState() => _FileClaimDialogState();
+}
+
+class _FileClaimDialogState extends State<_FileClaimDialog> {
+  final _amount = TextEditingController(text: '10000');
+  final _description = TextEditingController();
+  late String _policyId = widget.policies.first.id;
+  String _claimType = 'CriticalIllness';
+  String? _amountError;
+  String? _descError;
+
+  @override
+  void dispose() {
+    _amount.dispose();
+    _description.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    final amount = double.tryParse(_amount.text.trim());
+    final description = _description.text.trim();
+    setState(() {
+      _amountError = amount == null || amount <= 0 ? 'Enter an amount above ₱0' : null;
+      _descError = description.isEmpty ? 'Describe what happened' : null;
+    });
+    if (_amountError != null || _descError != null) return;
+    Navigator.of(context).pop<_ClaimForm>((policyId: _policyId, claimType: _claimType, amount: amount!, description: description));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('File a claim'),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            DropdownButtonFormField<String>(
+              key: const Key('claim-policy'),
+              initialValue: _policyId,
+              isExpanded: true,
+              decoration: const InputDecoration(labelText: 'Policy'),
+              items: [for (final p in widget.policies) DropdownMenuItem(value: p.id, child: Text(p.policyNumber))],
+              onChanged: (v) => setState(() => _policyId = v ?? _policyId),
+            ),
+            DropdownButtonFormField<String>(
+              initialValue: _claimType,
+              isExpanded: true,
+              decoration: const InputDecoration(labelText: 'Claim type'),
+              items: const [
+                DropdownMenuItem(value: 'CriticalIllness', child: Text('Critical illness')),
+                DropdownMenuItem(value: 'Disability', child: Text('Disability')),
+                DropdownMenuItem(value: 'Death', child: Text('Death')),
+              ],
+              onChanged: (v) => setState(() => _claimType = v ?? 'CriticalIllness'),
+            ),
+            TextField(
+              key: const Key('claim-amount'),
+              controller: _amount,
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              decoration: InputDecoration(labelText: 'Amount requested (₱)', errorText: _amountError),
+            ),
+            TextField(
+              key: const Key('claim-description'),
+              controller: _description,
+              maxLength: 2000,
+              decoration: InputDecoration(labelText: 'Description', errorText: _descError),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Cancel')),
+        FilledButton(key: const Key('claim-submit'), onPressed: _submit, child: const Text('Submit')),
       ],
     );
   }

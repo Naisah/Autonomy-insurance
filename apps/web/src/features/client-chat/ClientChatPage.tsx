@@ -18,11 +18,13 @@ export default function ClientChatPage() {
   const [error, setError] = useState<string | null>(null);
   const [tab, setTab] = useState<'agent' | 'ai'>('agent');
 
-  useEffect(() => {
+  const load = () => {
+    setError(null);
     api('get', '/conversations')
       .then((r) => setConv((r as { items: Conversation[] }).items[0] ?? null))
       .catch((e: unknown) => setError(e instanceof ApiError ? e.message : 'Something went wrong'));
-  }, []);
+  };
+  useEffect(load, []);
 
   if (state.status !== 'signed-in') return <Skeleton lines={4} />;
   const me = { id: state.user.id, fullName: state.user.fullName, role: 'Client' as const };
@@ -59,7 +61,7 @@ export default function ClientChatPage() {
         <AiChat />
       ) : (
         <>
-          {error && <ErrorBanner message={error} />}
+          {error && <ErrorBanner message={error} onRetry={load} />}
           {!conv && !error && <Skeleton lines={4} />}
           {conv && (
             <div className="h-[70vh]">

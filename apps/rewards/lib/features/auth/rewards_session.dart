@@ -29,6 +29,17 @@ class RewardsTokenPair {
   final RewardsUserInfo user;
 }
 
+/// 429 ACCOUNT_BLOCKED after too many wrong passwords.
+class RewardsBlocked implements Exception {
+  const RewardsBlocked(this.retryAfterSeconds);
+  final int retryAfterSeconds;
+}
+
+/// 400: the server refused the email or password format.
+class RewardsInvalidInput implements Exception {
+  const RewardsInvalidInput();
+}
+
 class RewardsUnauthorized implements Exception {
   const RewardsUnauthorized();
 }
@@ -77,7 +88,14 @@ class HttpRewardsAuthApi implements RewardsAuthApi {
       });
       return RewardsTokenPair.fromJson(res.data!);
     } on DioException catch (e) {
-      if (e.response?.statusCode == 401) throw const RewardsUnauthorized();
+      final status = e.response?.statusCode;
+      if (status == 401) throw const RewardsUnauthorized();
+      if (status == 400) throw const RewardsInvalidInput();
+      if (status == 429) {
+        final data = e.response?.data;
+        final err = data is Map && data['error'] is Map ? data['error'] as Map : data is Map ? data : const {};
+        throw RewardsBlocked((err['retryAfterSeconds'] as num?)?.toInt() ?? 300);
+      }
       rethrow;
     }
   }
@@ -151,6 +169,14 @@ class RewardsSessionController extends ChangeNotifier {
     _user = pair.user;
     _accessToken = pair.accessToken;
     _refreshToken = pair.refreshToken;
+    notifyListeners();
+  }
+
+  /// The main app refused SSO because the signed-in user is not a Client.
+  void showClientOnly() {
+    _state = RewardsAuthState.nonClient;
+    _accessToken = null;
+    _refreshToken = null;
     notifyListeners();
   }
 
