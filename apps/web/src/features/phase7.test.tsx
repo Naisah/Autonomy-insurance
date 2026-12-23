@@ -69,7 +69,10 @@ describe('Phase 7 web features (T067, T070-T073)', () => {
                 amountApproved: '10000.00',
                 description: 'Hospitalization',
                 status: 'Approved',
-                timeline: [{ id: 't1', fromStatus: null, toStatus: 'Approved', note: null, createdAt: '2026-12-02T00:00:00Z' }],
+                timeline: [
+                  { id: 't0', fromStatus: 'UnderReview', toStatus: 'NeedsInfo', note: 'Please add the hospital bill', actor: { id: 'a1', fullName: 'Maya Santos' }, createdAt: '2026-12-01T01:05:00Z' },
+                  { id: 't1', fromStatus: null, toStatus: 'Approved', note: null, createdAt: '2026-12-02T00:00:00Z' },
+                ],
                 payoutDueDate: '2026-12-15',
                 payoutDelayDays: 7,
                 reasonLabel: 'Based on your Rewards activity',
@@ -85,6 +88,10 @@ describe('Phase 7 web features (T067, T070-T073)', () => {
     expect(await screen.findByText(/CLM-1001/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /^Details for / }));
     expect(screen.getByText(/Payout due date: Dec 15, 2026/)).toBeInTheDocument();
+    // Spec 02 D3: who, when (Manila time) and note for each change.
+    expect(screen.getByText(/by Maya Santos · Dec 1, 2026, 9:05/)).toBeInTheDocument();
+    expect(screen.getByText('Please add the hospital bill')).toBeInTheDocument();
+    expect(screen.getByText('Needs info')).toBeInTheDocument();
     expect(screen.getByText('Describe what happened to submit the claim.')).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText('Description'), { target: { value: 'Hospital stay' } });
     // The server takes 2,000 characters and would answer only "Invalid request" past that.

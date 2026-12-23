@@ -35,6 +35,9 @@ class _FakeClaimsApi implements ClaimsApi {
           status: 'NeedsInfo',
           payoutDueDate: '2026-12-15',
           reasonLabel: 'Based on your Rewards activity',
+          timeline: [
+            (toStatus: 'NeedsInfo', note: 'Please add the hospital bill', actor: 'Maya Santos', createdAt: '2026-12-01T01:05:00Z'),
+          ],
         ),
       ];
   @override
@@ -111,6 +114,9 @@ void main() {
     await tester.tap(find.text('CLM-1001 · Critical illness'));
     await tester.pumpAndSettle();
     expect(find.textContaining('Payout due: Dec 15, 2026'), findsOneWidget);
+    // Spec 02 D2 and D3: the timeline shows who, when and what the agent asked for.
+    expect(find.textContaining(RegExp(r'^Needs info by Maya Santos · Dec \d+, 2026, \d+:05 (AM|PM)$')), findsOneWidget);
+    expect(find.text('Please add the hospital bill'), findsOneWidget);
     await tester.enterText(find.byKey(const Key('claim-reply-input')), 'Attached receipt');
     await tester.tap(find.byKey(const Key('claim-reply-send')));
     await tester.pumpAndSettle();

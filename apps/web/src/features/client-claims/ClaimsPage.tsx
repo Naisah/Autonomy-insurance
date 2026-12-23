@@ -6,6 +6,9 @@ import { Skeleton } from '../../shared/ui/Skeleton';
 import { words } from '../../shared/ui/words';
 
 // A date-only ISO string in words, like the policy page ("Jan 3, 2027").
+// A timeline time in Manila, like "Dec 24, 2026, 9:05 AM".
+const when = (iso: string) =>
+  new Date(iso).toLocaleString('en-PH', { year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Manila' });
 const day = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-PH', { year: 'numeric', month: 'short', day: 'numeric', timeZone: 'UTC' });
 
 // web/client-claims (T070, stories D1, D2): list claims, file new claim, view timeline, reply to NeedsInfo.
@@ -21,7 +24,7 @@ export interface ClaimItem {
   amountApproved: string | null;
   description: string;
   status: string;
-  timeline: { fromStatus?: string | null; toStatus: string; note?: string | null; createdAt: string }[];
+  timeline: { fromStatus?: string | null; toStatus: string; note?: string | null; actor?: { id: string; fullName: string } | null; createdAt: string }[];
   payoutDueDate: string | null;
   payoutDelayDays: number;
   reasonLabel: string | null;
@@ -264,9 +267,11 @@ export function ClientClaimsView() {
           )}
           <ul className="space-y-gutter-xs border-t border-outline pt-gutter-sm">
             {selected.timeline.map((t, idx) => (
+              // Spec 02 D3: each change with who, when and note.
               <li key={idx} className="font-body text-body-sm text-on-surface-muted">
-                {t.toStatus}
-                {t.note ? ` — ${t.note}` : ''}
+                <span className="text-on-surface">{words(t.toStatus)}</span>
+                {t.actor ? ` by ${t.actor.fullName}` : ''} · {when(t.createdAt)}
+                {t.note ? <span className="block text-on-surface">{t.note}</span> : null}
               </li>
             ))}
           </ul>

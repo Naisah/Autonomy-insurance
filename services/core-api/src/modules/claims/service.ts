@@ -1,7 +1,7 @@
 import { Prisma, type Claim, type ClaimDocument, type ClaimEvent, type ClaimStatus, type ClaimType, type PrismaClient, type RewardStatus } from '@prisma/client';
 import { AppError } from '../../errors.js';
 import { prisma } from '../estimates/service.js';
-import { historyOf, manilaToday, statusOn } from '../policies/service.js';
+import { historyOf, manilaToday, rowOn, statusOn } from '../policies/service.js';
 import { loadFullRules } from '../rewards/service.js';
 
 // Claims service (T040, T041; stories D1, D2, D3, G5).
@@ -16,7 +16,17 @@ export type ClaimWithRelations = Claim & {
   events: ClaimEvent[];
 };
 
-export function toClaimClient(c: ClaimWithRelations) {
+// Who made each timeline change (spec 02 D3: "who, when and note"), from the directory copy.
+type Names = Map<string, string>;
+const actorOf = (userId: string, names: Names) => (names.has(userId) ? { id: userId, fullName: names.get(userId)! } : null);
+async function namesFor(p: PrismaClient, claims: ClaimWithRelations[]): Promise<Names> {
+  const ids = [...new Set(claims.flatMap((c) => c.events.map((e) => e.actorUserId)))];
+  if (ids.length === 0) return new Map();
+  const rows = await p.directoryUser.findMany({ where: { userId: { in: ids } }, select: { userId: true, fullName: true } });
+  return new Map(rows.map((r) => [r.userId, r.fullName]));
+}
+
+export function toClaimClient(c: ClaimWithRelations, names: Names = new Map()) {
   return {
     id: c.id,
     claimNumber: c.claimNumber,
@@ -40,6 +50,7 @@ export function toClaimClient(c: ClaimWithRelations) {
       fromStatus: e.fromStatus,
       toStatus: e.toStatus,
       note: e.note,
+      actor: actorOf(e.actorUserId, names),
       createdAt: e.createdAt.toISOString(),
     })),
     payoutDueDate: c.payoutDueDate ? dateOnly(c.payoutDueDate) : null,
@@ -50,7 +61,7 @@ export function toClaimClient(c: ClaimWithRelations) {
 }
 
 /** Staff view: NEVER includes payoutDueDate, payoutDelayDays, or reward fields. */
-export function toClaimStaff(c: ClaimWithRelations, clientName: string) {
+export function toClaimStaff(c: ClaimWithRelations, clientName: string, names: Names = new Map()) {
   return {
     id: c.id,
     claimNumber: c.claimNumber ?? 'DRAFT',
@@ -74,6 +85,7 @@ export function toClaimStaff(c: ClaimWithRelations, clientName: string) {
       fromStatus: e.fromStatus,
       toStatus: e.toStatus,
       note: e.note,
+      actor: actorOf(e.actorUserId, names),
       createdAt: e.createdAt.toISOString(),
     })),
     createdAt: c.createdAt.toISOString(),
@@ -161,7 +173,7 @@ async function createDraft(
     return tx.claim.findUniqueOrThrow({ where: { id: created.id }, include: claimInclude });
   });
 
-  return toClaimClient(claim);
+  return toClaimClient(claim, await namesFor(p, [claim]));
 }
 
 export async function listClientClaims(clientUserId: string) {
@@ -171,8 +183,9 @@ export async function listClientClaims(clientUserId: string) {
     orderBy: { createdAt: 'desc' },
     include: claimInclude,
   });
+  const names = await namesFor(p, rows);
   return {
-    items: rows.map(toClaimClient),
+    items: rows.map((r) => toClaimClient(r, names)),
     counts: {
       total: rows.length,
       open: rows.filter((r) => ['Submitted', 'UnderReview', 'NeedsInfo'].includes(r.status)).length,
@@ -186,7 +199,7 @@ export async function getClientClaim(clientUserId: string, id: string) {
   const p = await prisma();
   const c = await p.claim.findUnique({ where: { id }, include: claimInclude });
   if (!c || c.clientUserId !== clientUserId) throw new AppError('NOT_FOUND', 'Claim not found');
-  return toClaimClient(c);
+  return toClaimClient(c, await namesFor(p, [c]));
 }
 
 export async function updateClientClaim(
@@ -215,7 +228,7 @@ export async function updateClientClaim(
     },
     include: claimInclude,
   });
-  return toClaimClient(updated);
+  return toClaimClient(updated, await namesFor(p, [updated]));
 }
 
 export async function addClaimDocument(
@@ -251,7 +264,7 @@ export async function submitClaim(clientUserId: string, id: string) {
   const p = await prisma();
   const c = await p.claim.findUnique({ where: { id }, include: claimInclude });
   if (!c || c.clientUserId !== clientUserId) throw new AppError('NOT_FOUND', 'Claim not found');
-  if (c.status === 'Submitted') return toClaimClient(c); // idempotent
+  if (c.status === 'Submitted') return toClaimClient(c, await namesFor(p, [c])); // idempotent
   if (c.status !== 'Draft') throw new AppError('INVALID_STATE', 'Only Draft claims can be submitted');
 
   const updated = await p.$transaction(async (tx) => {
@@ -261,7 +274,7 @@ export async function submitClaim(clientUserId: string, id: string) {
     }
     return tx.claim.findUniqueOrThrow({ where: { id }, include: claimInclude });
   });
-  return toClaimClient(updated);
+  return toClaimClient(updated, await namesFor(p, [updated]));
 }
 
 export async function replyClaim(clientUserId: string, id: string, note: string) {
@@ -277,7 +290,7 @@ export async function replyClaim(clientUserId: string, id: string, note: string)
     });
     return tx.claim.findUniqueOrThrow({ where: { id }, include: claimInclude });
   });
-  return toClaimClient(updated);
+  return toClaimClient(updated, await namesFor(p, [updated]));
 }
 
 export function computePayoutDates(params: {
@@ -308,7 +321,8 @@ export async function listAgentClaims(agentUserId: string, status?: ClaimStatus)
     orderBy: { createdAt: 'desc' },
     include: claimInclude,
   });
-  return { items: rows.map((r) => toClaimStaff(r, names.get(r.clientUserId) ?? 'Client')) };
+  const actors = await namesFor(p, rows);
+  return { items: rows.map((r) => toClaimStaff(r, names.get(r.clientUserId) ?? 'Client', actors)) };
 }
 
 export async function getAgentClaim(agentUserId: string, id: string) {
@@ -317,7 +331,7 @@ export async function getAgentClaim(agentUserId: string, id: string) {
   if (!c || c.status === 'Draft') throw new AppError('NOT_FOUND', 'Claim not found');
   const client = await p.directoryUser.findUnique({ where: { userId: c.clientUserId } });
   if (!client || client.reportsTo !== agentUserId) throw new AppError('NOT_FOUND', 'Claim not found');
-  return toClaimStaff(c, client.fullName);
+  return toClaimStaff(c, client.fullName, await namesFor(p, [c]));
 }
 
 export async function decideClaim(
@@ -338,6 +352,8 @@ export async function decideClaim(
 
   let toStatus: ClaimStatus;
   let extraData: Record<string, unknown> = {};
+  // The status history row behind a payout delay, logged as a PayoutDelay effect (spec 02 G5, spec 04).
+  let delayCause: { historyId: string; days: number } | null = null;
 
   if (input.action === 'StartReview') {
     if (c.status !== 'Submitted') throw new AppError('INVALID_STATE', 'Claim must be Submitted to start review');
@@ -366,6 +382,8 @@ export async function decideClaim(
     ]);
     const standardProcessingDays = Number((procRow?.value as { standardProcessingDays?: number } | undefined)?.standardProcessingDays ?? 7);
     const payout = computePayoutDates({ approvalDate, standardProcessingDays, history, rules });
+    const cause = rowOn(history, approvalDate);
+    if (payout.payoutDelayDays > 0 && cause) delayCause = { historyId: cause.id, days: payout.payoutDelayDays };
     toStatus = 'Approved';
     extraData = {
       amountApproved: amt,
@@ -383,8 +401,21 @@ export async function decideClaim(
     await tx.claimEvent.create({
       data: { claimId: id, actorUserId: agentUserId, fromStatus: c.status, toStatus, note: input.note?.trim() ?? null },
     });
+    if (delayCause) {
+      const effect = await tx.rewardEffect.create({
+        data: {
+          clientUserId: c.clientUserId,
+          historyId: delayCause.historyId,
+          kind: 'PayoutDelay',
+          claimId: id,
+          days: delayCause.days,
+          reasonLabel: 'Based on your Rewards activity',
+        },
+      });
+      await tx.claim.update({ where: { id }, data: { rewardEffectId: effect.id } });
+    }
     return tx.claim.findUniqueOrThrow({ where: { id }, include: claimInclude });
   });
 
-  return toClaimStaff(updated, client.fullName);
+  return toClaimStaff(updated, client.fullName, await namesFor(p, [updated]));
 }

@@ -141,6 +141,24 @@ class _ClaimsScreenState extends State<ClaimsScreen> {
                       style: AppText.bodySm.copyWith(color: AppColors.primary),
                     ),
                   ],
+                  // Spec 02 D2 and D3: the timeline, with who, when and each note (what a Needs info asks for).
+                  if (_selected!.timeline.isNotEmpty) ...[
+                    const SizedBox(height: AppSpacing.gutterSm),
+                    for (final t in _selected!.timeline)
+                      Padding(
+                        padding: const EdgeInsets.only(top: AppSpacing.gutterXs),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              '${words(t.toStatus)}${t.actor != null ? ' by ${t.actor}' : ''}${t.createdAt.isNotEmpty ? ' · ${_when(t.createdAt)}' : ''}',
+                              style: AppText.bodySm.copyWith(color: AppColors.onSurfaceMuted),
+                            ),
+                            if (t.note != null) Text(t.note!, style: AppText.bodyMd),
+                          ],
+                        ),
+                      ),
+                  ],
                   if (_selected!.status == 'NeedsInfo') ...[
                     const SizedBox(height: AppSpacing.gutterSm),
                     Row(
@@ -169,6 +187,14 @@ class _ClaimsScreenState extends State<ClaimsScreen> {
       ],
     );
   }
+}
+
+/// A timeline time on this phone's clock, like "Dec 24, 2026, 9:05 AM".
+String _when(String iso) {
+  final t = DateTime.parse(iso).toLocal();
+  final d = day('${t.year}-${t.month}-${t.day}');
+  final h = t.hour % 12 == 0 ? 12 : t.hour % 12;
+  return '$d, $h:${t.minute.toString().padLeft(2, '0')} ${t.hour < 12 ? 'AM' : 'PM'}';
 }
 
 typedef _ClaimForm = ({String policyId, String claimType, String eventDate, double amount, String description});

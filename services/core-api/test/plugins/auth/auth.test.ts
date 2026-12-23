@@ -110,10 +110,10 @@ describe('service routes', () => {
     expect(res.json()).toEqual({ by: 'svc-rewards' });
   });
 
-  it('rejects every user token', async () => {
+  it('rejects every user token with 403 (spec 02 G4: a valid token that is not the service key)', async () => {
     await build();
     for (const role of ['client', 'agent', 'manager', 'admin']) {
-      expect((await post(user({ role }))).statusCode).toBe(401);
+      expect((await post(user({ role }))).statusCode).toBe(403);
     }
   });
 
