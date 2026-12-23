@@ -20,6 +20,13 @@ const fake = {
       return create;
     },
   },
+  outbox: {
+    findUnique: async () => null,
+    upsert: async ({ create }: { create: unknown }) => {
+      queued.push(create);
+      return create;
+    },
+  },
   periodSummary: {
     upsert: async ({ create }: { create: { totalPoints: number; rewardStatus: string } }) => (summary = { ...create, outbox: null }),
     findUnique: async () => summary,
@@ -27,6 +34,7 @@ const fake = {
   $disconnect: async () => {},
 };
 let summary: { totalPoints: number; rewardStatus: string; outbox: null } | null = null;
+const queued: unknown[] = [];
 vi.mock('../src/db.js', () => ({ db: async () => fake }));
 
 const { generateSampleSteps } = await import('../src/modules/rewards/service.js');
@@ -38,6 +46,7 @@ describe('sample steps (G2 demo)', () => {
   beforeEach(() => {
     rows.length = 0;
     summary = null;
+    queued.length = 0;
   });
 
   it('leaves locked days alone, reaches the level, and writes nothing after today', async () => {
@@ -49,6 +58,8 @@ describe('sample steps (G2 demo)', () => {
     expect(res.points).toBeGreaterThanOrEqual(400);
     for (const b of before) expect(rows.find((r) => r.day.getTime() === b.day.getTime())).toEqual(b);
     expect(rows.every((r) => r.day <= day(24))).toBe(true);
+    // The level changed (Bronze to Gold), so the result is queued for core-api (G4).
+    expect(queued).toHaveLength(1);
   });
 
   it('early in the month it fills only the days so far', async () => {
