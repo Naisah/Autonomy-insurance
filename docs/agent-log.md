@@ -31,3 +31,4 @@
 | Audit bug fixes & wiring (BUG-2026-12-19-1/2/3 + 6 wiring gaps) | Antigravity | 0 | none | not recorded | (pending) |
 | Laptop test run, staff screens and bug fixes (branch claude/project-thread-770pc8) | Claude | 0 | Prisma 6 AI guard blocked the auth reset; auth tests need the servers stopped (locked engine DLL) | not recorded | (pending) |
 | Phase 8 finish (smoke flows, touch targets, reviews, T113 docs) | Claude | 2 | Smoke selectors matched two elements (strict mode); a new Agent took the waiting client, so the smoke test now creates a Manager | not recorded | (pending) |
+| Overnight test pass and fixes (BUG-2026-12-24-1/2/3) | Claude | 1 | A dialog disposed its text controllers during the close animation; moved the form into its own widget | not recorded | (pending) |
