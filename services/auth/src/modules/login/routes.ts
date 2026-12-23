@@ -10,6 +10,8 @@ const Body = z.object({
   email: z.string().email(),
   password: z.string().min(1).max(128),
   client: z.enum(['web', 'mobile']).default('web'),
+  // The Rewards app's email sign-in (spec 06 rewards/signin): a rewards-api session, clients only.
+  clientId: z.enum(['rewards']).optional(),
 });
 
 // One message for wrong email, wrong password and deactivated accounts.
@@ -17,7 +19,9 @@ export const GENERIC_LOGIN_ERROR = 'Email or password is incorrect';
 
 const routes: FastifyPluginAsync = async (app) => {
   app.post('/auth/login', async (req, reply) => {
-    const { email: rawEmail, password, client } = Body.parse(req.body);
+    const { email: rawEmail, password, client: asked, clientId } = Body.parse(req.body);
+    const rewards = clientId === 'rewards';
+    const client = rewards ? 'mobile' : asked;
     const email = rawEmail.trim().toLowerCase();
     const store = await getStore();
     const now = new Date();
@@ -40,9 +44,13 @@ const routes: FastifyPluginAsync = async (app) => {
       return reply.status(401).send(errorBody('UNAUTHORIZED', GENERIC_LOGIN_ERROR, req.id));
     }
 
-    const { refresh, session } = newSessionTokens(client);
+    if (rewards && user.role !== 'Client') {
+      return reply.status(403).send(errorBody('FORBIDDEN', 'Rewards is for clients only', req.id));
+    }
+
+    const { refresh, session } = newSessionTokens(client, rewards ? 'RewardsApi' : 'CoreApi');
     const sid = await store.createSession({ ...session, userId: user.id });
-    return authResult(reply, client, user, sid, refresh.token);
+    return authResult(reply, client, user, sid, refresh.token, rewards ? 'rewards-api' : undefined);
   });
 };
 

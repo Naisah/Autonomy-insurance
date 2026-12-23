@@ -44,6 +44,11 @@ class RewardsUnauthorized implements Exception {
   const RewardsUnauthorized();
 }
 
+/// 403 from the Rewards sign-in: the account is staff, not a Client.
+class RewardsClientOnly implements Exception {
+  const RewardsClientOnly();
+}
+
 abstract interface class RewardsAuthApi {
   Future<RewardsTokenPair> exchangeSso({required String code, required String codeVerifier});
   Future<RewardsTokenPair> login({required String email, required String password});
@@ -84,12 +89,15 @@ class HttpRewardsAuthApi implements RewardsAuthApi {
       final res = await dio.post<Map<String, Object?>>('/auth/login', data: {
         'email': email,
         'password': password,
-        'clientKind': 'mobile',
+        // A rewards-api session with the refresh token in the body (contract LoginRequest).
+        'client': 'mobile',
+        'clientId': 'rewards',
       });
       return RewardsTokenPair.fromJson(res.data!);
     } on DioException catch (e) {
       final status = e.response?.statusCode;
       if (status == 401) throw const RewardsUnauthorized();
+      if (status == 403) throw const RewardsClientOnly();
       if (status == 400) throw const RewardsInvalidInput();
       if (status == 429) {
         final data = e.response?.data;
@@ -186,8 +194,11 @@ class RewardsSessionController extends ChangeNotifier {
   }
 
   Future<void> signInWithPassword({required String email, required String password}) async {
-    final pair = await api.login(email: email, password: password);
-    _apply(pair);
+    try {
+      _apply(await api.login(email: email, password: password));
+    } on RewardsClientOnly {
+      showClientOnly();
+    }
   }
 
   /// Called on app resume: if the parent session logged out, `/auth/me` returns 401 -> return to sign-in.
