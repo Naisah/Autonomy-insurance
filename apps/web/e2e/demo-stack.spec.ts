@@ -87,7 +87,7 @@ test.describe('demo smoke flows on the local stack', () => {
     await elena.getByRole('button', { name: 'Save draft' }).click();
     await expect(elena.getByText(/Draft saved/)).toBeVisible();
     await elena.getByRole('button', { name: 'Review claim' }).click();
-    await expect(elena.getByText('bill.pdf (1 KB)')).toBeVisible();
+    await expect(elena.getByText('bill.pdf (1 KB)').first()).toBeVisible();
     await elena.getByRole('button', { name: 'Submit claim' }).click();
     await expect(elena.getByText(/^Claim CLM-\d+ \(Submitted\)$/)).toBeVisible();
 
