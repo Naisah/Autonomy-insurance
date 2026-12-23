@@ -201,7 +201,7 @@ void main() {
     await tester.pumpAndSettle();
     // Spec 02 D1: a review step before Submit.
     expect(find.text('4. Review your claim'), findsOneWidget);
-    expect(find.text('₱25000.00'), findsOneWidget);
+    expect(find.text('₱25,000.00'), findsOneWidget);
     expect(find.text('None'), findsOneWidget);
     await tester.tap(find.byKey(const Key('claim-submit')));
     await tester.pumpAndSettle();

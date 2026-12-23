@@ -87,6 +87,24 @@ void main() {
     expect(lock.locked, isFalse);
   });
 
+  testWidgets("the app's own file picker does not lock on return; a real trip away still does", (tester) async {
+    final checker = _Checker();
+    final (_, lock) = await start(tester, checker, _Store());
+    expect(await lock.setEnabled(true), isTrue);
+    await tester.runAsync(() => BiometricLock.outsideApp(() async {
+          lock.didChangeAppLifecycleState(AppLifecycleState.paused);
+          lock.didChangeAppLifecycleState(AppLifecycleState.resumed);
+        }));
+    await tester.pumpAndSettle();
+    expect(checker.prompts, 0);
+    expect(lock.locked, isFalse);
+
+    lock.didChangeAppLifecycleState(AppLifecycleState.paused);
+    lock.didChangeAppLifecycleState(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+    expect(checker.prompts, 1);
+  });
+
   testWidgets('cannot be turned on without a fingerprint set up on the phone', (tester) async {
     final checker = _Checker()..supported = false;
     final store = _Store();

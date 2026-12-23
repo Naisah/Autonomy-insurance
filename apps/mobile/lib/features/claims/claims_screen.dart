@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../../shared/states.dart';
 import '../../shared/words.dart';
 import '../chat-attachments/attachments.dart' show DeviceFileSource, FileSource, maxFileBytes;
+import '../dashboard/client_home_screen.dart' show peso;
 import '../policy/policy_screen.dart' show day;
 import 'claims_api.dart';
 
@@ -147,7 +148,7 @@ class _ClaimsScreenState extends State<ClaimsScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('${_selected!.claimNumber ?? 'Draft'} (${words(_selected!.status)})', style: AppText.titleMd),
+                  Text(_selected!.claimNumber == null ? 'Draft claim · ${words(_selected!.claimType)}' : '${_selected!.claimNumber} (${words(_selected!.status)})', style: AppText.titleMd),
                   const SizedBox(height: AppSpacing.gutterXs),
                   Text(_selected!.description, style: AppText.bodyMd),
                   // Spec 02 D2: the details show the documents (names and sizes).
@@ -349,21 +350,36 @@ class _FileClaimDialogState extends State<_FileClaimDialog> {
         ),
       );
 
+  /// The form fills the screen: in a dialog the phone keyboard left only a sliver of the fields
+  /// visible above the buttons (seen on the emulator). The buttons stay at the bottom, above the
+  /// keyboard, and the fields scroll.
+  Widget _page({required String title, required Widget body, required List<Widget> actions}) => Dialog.fullscreen(
+        child: Scaffold(
+          appBar: AppBar(title: Text(title), automaticallyImplyLeading: false),
+          body: SingleChildScrollView(padding: const EdgeInsets.all(AppSpacing.gutterMd), child: body),
+          bottomNavigationBar: SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.all(AppSpacing.gutterSm),
+              child: Wrap(alignment: WrapAlignment.end, spacing: AppSpacing.gutterSm, runSpacing: AppSpacing.gutterXs, children: actions),
+            ),
+          ),
+        ),
+      );
+
   @override
   Widget build(BuildContext context) {
     if (_review) {
       final policy = _choices.firstWhere((p) => p.id == _policyId).policyNumber;
-      return AlertDialog(
-        title: const Text('4. Review your claim'),
-        content: SingleChildScrollView(
-          child: Column(
+      return _page(
+        title: '4. Review your claim',
+        body: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               _row('Policy', policy),
               _row('Claim type', words(_claimType)),
               _row('Event date', day(_isoDay(_eventDate))),
-              _row('Amount requested', '₱${_amountValue!.toStringAsFixed(2)}'),
+              _row('Amount requested', peso('$_amountValue')),
               _row('Description', _description.text.trim()),
               _row('Documents', _docs.isEmpty ? 'None' : _docs.map((d) => '${d.fileName} (${fileSize(d.fileSizeBytes)})').join(', ')),
               if (_inactive)
@@ -373,17 +389,15 @@ class _FileClaimDialogState extends State<_FileClaimDialog> {
                 ),
             ],
           ),
-        ),
         actions: [
           TextButton(key: const Key('claim-back'), onPressed: () => setState(() => _review = false), child: const Text('Back')),
           FilledButton(key: const Key('claim-submit'), onPressed: _inactive ? null : () => _finish(submit: true), child: const Text('Submit')),
         ],
       );
     }
-    return AlertDialog(
-      title: Text(widget.draft == null ? 'File a claim' : 'Continue your draft'),
-      content: SingleChildScrollView(
-        child: Column(
+    return _page(
+      title: widget.draft == null ? 'File a claim' : 'Continue your draft',
+      body: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             _step('1. Policy'),
@@ -463,7 +477,6 @@ class _FileClaimDialogState extends State<_FileClaimDialog> {
             ),
           ],
         ),
-      ),
       actions: [
         TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Cancel')),
         OutlinedButton(
