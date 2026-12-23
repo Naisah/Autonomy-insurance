@@ -106,25 +106,25 @@ export async function generateSampleSteps(userId: string, targetLevel: RewardSta
   await ensureUser(p, userId);
   const { period, dayStr, dateUtc } = manilaTodayInfo(now);
   const targetPoints = targetLevel === 'Platinum' ? 600 : targetLevel === 'Gold' ? 400 : targetLevel === 'Silver' ? 200 : 30;
-  const daysNeeded = Math.ceil(targetPoints / 30);
   const [y, m] = period.split('-').map(Number) as [number, number];
 
-  for (let i = 1; i <= daysNeeded && i <= 28; i++) {
-    const dayDate = new Date(Date.UTC(y, m - 1, i));
-    const isPast = dayDate < dateUtc;
+  // Fill this month's days, from the 1st up to today, with 12,500 sample steps (30 points) until the
+  // month reaches the target. Locked days are left as they are: the database refuses to change a
+  // closed day, which made this answer 500 for any client with past steps. No day after today is
+  // written.
+  const rows = await p.dailyStep.findMany({ where: { userId, day: { gte: new Date(Date.UTC(y, m - 1, 1)), lte: dateUtc } } });
+  const byDay = new Map(rows.map((r) => [r.day.getTime(), r]));
+  let total = rows.reduce((sum, r) => sum + r.points, 0);
+  for (let d = new Date(Date.UTC(y, m - 1, 1)); d <= dateUtc && total < targetPoints; d = new Date(d.getTime() + 86_400_000)) {
+    const row = byDay.get(d.getTime());
+    if (row?.locked || (row && row.points >= 30)) continue;
+    const isPast = d < dateUtc;
     await p.dailyStep.upsert({
-      where: { userId_day: { userId, day: dayDate } },
+      where: { userId_day: { userId, day: d } },
       update: { steps: 12500, points: 30, source: 'Sample', locked: isPast },
-      create: { userId, day: dayDate, steps: 12500, points: 30, source: 'Sample', locked: isPast },
+      create: { userId, day: d, steps: 12500, points: 30, source: 'Sample', locked: isPast },
     });
-  }
-  // Ensure today's date is updated if daysNeeded was 1
-  if (daysNeeded === 1) {
-    await p.dailyStep.upsert({
-      where: { userId_day: { userId, day: dateUtc } },
-      update: { steps: 12500, points: 30, source: 'Sample' },
-      create: { userId, day: dateUtc, steps: 12500, points: 30, source: 'Sample' },
-    });
+    total += 30 - (row?.points ?? 0);
   }
   void dayStr;
   await recomputePeriod(p, userId, period);
