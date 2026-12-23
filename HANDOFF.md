@@ -116,12 +116,20 @@ The full list is in `docs/seed-readme.md`.
 ```powershell
 npm test --workspaces --if-present     # all Node suites (Postgres must be running)
 npm run contract:check                 # API contract lint and mock checks
-cd apps\web; npm run test:e2e          # Playwright smoke tests (services and web running)
+cd apps\web; npm run test:e2e          # Playwright tests with mocked APIs; stop the demo core-api first
 cd apps\mobile; flutter test
 cd apps\rewards; flutter test
 ```
 
-After PR #71 is merged, plain `npm test` runs all the Node suites.
+`npm test` from the repo root runs the same Node suites as the first line.
+
+`npm run test:e2e` includes a live chat test that starts its own core-api on port 4002, with its own database. If the demo's core-api is running, that test is skipped with a note saying so. To check the running demo itself instead (services and web up, demo data loaded), run the stack smoke test:
+
+```powershell
+cd apps\web; $env:E2E_STACK='1'; npx playwright test demo-stack; $env:E2E_STACK=$null
+```
+
+It signs in as every role, runs the chat, estimate, claim and manager flows, and checks every page at 360 px. It adds a few demo records, so run `.\scripts\demo-reset.ps1` afterwards for clean data.
 
 ## Known issues
 

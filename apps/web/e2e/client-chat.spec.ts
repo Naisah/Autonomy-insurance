@@ -16,13 +16,18 @@ const DB = 'postgresql://postgres:postgres@localhost:5432/autonomy_core_e2e';
 const AUTH = 'http://localhost:4001';
 const CORE = 'http://localhost:4002';
 
-const reachable = await new Promise<boolean>((resolve) => {
-  const s = net.connect({ host: 'localhost', port: 5432 });
+const listening = (port: number) => new Promise<boolean>((resolve) => {
+  const s = net.connect({ host: 'localhost', port });
   const done = (ok: boolean) => (s.destroy(), resolve(ok));
   s.setTimeout(1500, () => done(false));
   s.once('connect', () => done(true));
   s.once('error', () => done(false));
 });
+const reachable = await listening(5432);
+// This test starts its own core-api on 4002 (the port the web build calls). If the demo's
+// core-api already holds it, ours cannot start and the test would run against the demo
+// with the wrong signing key, so it fails for no reason of its own.
+const portTaken = await listening(4002);
 
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const users = {
@@ -45,6 +50,7 @@ let core: ChildProcess;
 
 test.describe('live chat between two browsers', () => {
   test.skip(!reachable, 'Postgres not reachable. Run `docker compose up -d postgres`.');
+  test.skip(portTaken, 'Port 4002 is in use, probably by the demo core-api. Stop it to run this test.');
 
   test.beforeAll(async () => {
     test.setTimeout(180_000);
