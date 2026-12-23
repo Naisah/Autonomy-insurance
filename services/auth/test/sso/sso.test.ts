@@ -16,6 +16,9 @@ const clientUser: StoredUser = {
   status: 'Active',
   mustChangePassword: false,
   reportsTo: null,
+  waitingSince: null,
+  availability: null,
+  maxClients: null,
   createdAt: new Date(),
 };
 

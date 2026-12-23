@@ -7,7 +7,8 @@ import { prisma } from '../estimates/service.js';
 
 // Admin settings routes (T048, stories F3, C2, D3, G5, A4).
 
-const DEFAULT_RATE = { baseRatePer1000: 0.7, formulaVersion: 'v1', updatedAt: new Date('2026-11-26T00:00:00Z').toISOString() };
+// Contract EstimateRate (spec 04 settings): the linear formula's four inputs plus its version.
+const DEFAULT_RATE = { baseRate: 0.7, ageFactorPerYear: 0.032, ageFreeUntil: 25, termFactorPerYear: 0.012, formulaVersion: 'v1', updatedAt: new Date('2026-11-26T00:00:00Z').toISOString() };
 const DEFAULT_REWARD_RULES = {
   dailyPoints: [
     { minSteps: 0, points: 0 },
@@ -26,7 +27,12 @@ const DEFAULT_REWARD_RULES = {
 const DEFAULT_CLAIMS = { standardProcessingDays: 7 };
 const DEFAULT_ASSIGNMENT = { defaultMaxClients: 10 };
 
-const RateBody = z.object({ baseRatePer1000: z.number().positive().max(100) });
+const RateBody = z.object({
+  baseRate: z.number().positive().max(100),
+  ageFactorPerYear: z.number().min(0).max(1),
+  ageFreeUntil: z.number().int().min(18).max(65),
+  termFactorPerYear: z.number().min(0).max(1),
+});
 const RewardRulesBody = z.object({
   dailyPoints: z.array(z.object({ minSteps: z.number().int().min(0), points: z.number().int().min(0).max(1000) })).min(1),
   tiers: z
@@ -72,9 +78,16 @@ export function settingsRoutes(authOptions: AuthPluginOptions = {}): FastifyPlug
       const p = await prisma();
       const existing = await p.setting.findUnique({ where: { key: 'estimate.rate' } });
       const prev = (existing?.value as typeof DEFAULT_RATE | undefined) ?? DEFAULT_RATE;
+      // Saving the same four numbers again keeps the version, so a version always means a new rate.
+      const same =
+        prev.baseRate === body.baseRate &&
+        prev.ageFactorPerYear === body.ageFactorPerYear &&
+        prev.ageFreeUntil === body.ageFreeUntil &&
+        prev.termFactorPerYear === body.termFactorPerYear;
+      if (same) return prev;
       const prevNum = Number.parseInt(prev.formulaVersion.replace(/^v/, ''), 10) || 1;
       const next = {
-        baseRatePer1000: body.baseRatePer1000,
+        ...body,
         formulaVersion: `v${prevNum + 1}`,
         updatedAt: new Date().toISOString(),
       };
@@ -123,7 +136,7 @@ export function settingsRoutes(authOptions: AuthPluginOptions = {}): FastifyPlug
 
     app.get('/settings/assignment', adminOnly, async () => {
       const p = await prisma();
-      const row = await p.setting.findUnique({ where: { key: 'assignment.default' } });
+      const row = await p.setting.findUnique({ where: { key: 'assignment' } });
       return (row?.value as typeof DEFAULT_ASSIGNMENT | undefined) ?? DEFAULT_ASSIGNMENT;
     });
 
@@ -131,9 +144,9 @@ export function settingsRoutes(authOptions: AuthPluginOptions = {}): FastifyPlug
       const body = AssignmentBody.parse(req.body);
       const p = await prisma();
       await p.setting.upsert({
-        where: { key: 'assignment.default' },
+        where: { key: 'assignment' },
         update: { value: body, updatedByUserId: req.user!.userId },
-        create: { key: 'assignment.default', value: body, updatedByUserId: req.user!.userId },
+        create: { key: 'assignment', value: body, updatedByUserId: req.user!.userId },
       });
       return body;
     });

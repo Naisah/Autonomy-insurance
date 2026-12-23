@@ -29,11 +29,20 @@ class _EstimateScreenState extends State<EstimateScreen> {
   bool busy = false;
   bool dirty = false;
   bool loadFailed = false;
+  PremiumRate rate = defaultRate;
 
   @override
   void initState() {
     super.initState();
     _load();
+    _loadRate();
+  }
+
+  /// The Admin's current rate for the live premium. v1 stays if it can't load; the server's
+  /// number on save is the one stored either way.
+  Future<void> _loadRate() async {
+    final r = await widget.api.rate();
+    if (r != null && mounted) setState(() => rate = r);
   }
 
   @override
@@ -99,7 +108,7 @@ class _EstimateScreenState extends State<EstimateScreen> {
     final v = validateInputs(age.text, coverage.text, term);
     final errors = {...serverErrors, ...v.errors};
     final i = v.inputs;
-    final b = i == null ? null : breakdownOf(i);
+    final b = i == null ? null : breakdownOf(i, rate);
     final editable = open?.editable ?? true;
     final o = open;
 

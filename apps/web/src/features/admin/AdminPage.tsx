@@ -6,10 +6,25 @@ import { ErrorBanner } from '../../shared/ui/ErrorBanner';
 // policy settings (estimate rate, processing days, assignment limit), notifications, demo close period.
 // Never reads or renders any chat content.
 
+// The auth API takes the temporary password from the Admin (contract createUser), so the console
+// makes one: 12 characters with at least one letter and one number, shown once after creation.
+export function makeTemporaryPassword(rand: (n: number) => Uint32Array = (n) => crypto.getRandomValues(new Uint32Array(n))): string {
+  const letters = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ';
+  const digits = '23456789';
+  const all = letters + digits;
+  const r = rand(12);
+  const chars = Array.from(r, (v, i) => (i === 0 ? letters : i === 1 ? digits : all)[v % (i === 0 ? letters.length : i === 1 ? digits.length : all.length)]!);
+  return chars.join('');
+}
+
+type Manager = { id: string; fullName: string };
+
 export function AdminView() {
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [role, setRole] = useState<'Agent' | 'Manager'>('Agent');
+  const [managers, setManagers] = useState<Manager[]>([]);
+  const [managerId, setManagerId] = useState('');
   const [tempPassword, setTempPassword] = useState<string | null>(null);
   const [standardDays, setStandardDays] = useState('7');
   const [maxClients, setMaxClients] = useState('10');
@@ -31,6 +46,13 @@ export function AdminView() {
       .catch(() => {
         // Initial settings load may fail if not seeded yet
       });
+    // An Agent must report to an active Manager (auth checkParent).
+    (api('get', '/users?role=Manager&status=Active') as Promise<{ items: Manager[] }>)
+      .then((r) => {
+        setManagers(r.items);
+        setManagerId((cur) => cur || r.items[0]?.id || '');
+      })
+      .catch(() => setManagers([]));
   }, []);
 
   const createAccount = async (e: FormEvent) => {
@@ -38,10 +60,11 @@ export function AdminView() {
     setError(null);
     setTempPassword(null);
     try {
-      const res = (await api('post', '/users', { body: { fullName: fullName.trim(), email: email.trim(), role } })) as {
-        temporaryPassword?: string;
-      };
-      setTempPassword(res.temporaryPassword ?? 'Generated');
+      const temporaryPassword = makeTemporaryPassword();
+      await api('post', '/users', {
+        body: { fullName: fullName.trim(), email: email.trim(), role, temporaryPassword, ...(role === 'Agent' ? { reportsTo: managerId } : {}) },
+      });
+      setTempPassword(temporaryPassword);
       setFullName('');
       setEmail('');
     } catch (err: unknown) {
@@ -98,8 +121,17 @@ export function AdminView() {
             <option value="Agent">Agent</option>
             <option value="Manager">Manager</option>
           </select>
+          {role === 'Agent' && (
+            <select aria-label="Manager" value={managerId} onChange={(e) => setManagerId(e.target.value)} className="rounded-sm border border-outline bg-surface px-gutter-sm py-gutter-xs">
+              {managers.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.fullName}
+                </option>
+              ))}
+            </select>
+          )}
         </div>
-        <button type="submit" disabled={!fullName.trim() || !email.trim()} className="min-h-[44px] rounded-full bg-primary px-gutter-lg font-label text-label-lg text-on-primary disabled:opacity-50">
+        <button type="submit" disabled={!fullName.trim() || !email.trim() || (role === 'Agent' && !managerId)} className="min-h-[44px] rounded-full bg-primary px-gutter-lg font-label text-label-lg text-on-primary disabled:opacity-50">
           Create account
         </button>
         {tempPassword && (

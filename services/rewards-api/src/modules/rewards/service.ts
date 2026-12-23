@@ -199,3 +199,43 @@ export async function getEffectForClient(userId: string, doFetch: typeof fetch =
     simulated: true,
   };
 }
+
+// Contract listStepDays (story G2, weekly bars): one entry per day from `from` to `to`, oldest
+// first. A day with no record reads 0 steps; a past day is locked, as it would be after midnight.
+export const MAX_STEP_RANGE_DAYS = 93;
+
+export function stepRange(from: string, to: string): string[] {
+  const iso = /^\d{4}-\d{2}-\d{2}$/;
+  const a = parseDayDate(from);
+  const b = parseDayDate(to);
+  if (!iso.test(from) || !iso.test(to) || Number.isNaN(a.getTime()) || Number.isNaN(b.getTime()) || a.toISOString().slice(0, 10) !== from || b.toISOString().slice(0, 10) !== to) {
+    throw new AppError('VALIDATION', 'from and to must be dates (YYYY-MM-DD)');
+  }
+  if (b < a) throw new AppError('VALIDATION', 'from must not be after to');
+  const days: string[] = [];
+  for (let d = a; d <= b; d = new Date(d.getTime() + 86_400_000)) days.push(d.toISOString().slice(0, 10));
+  if (days.length > MAX_STEP_RANGE_DAYS) throw new AppError('VALIDATION', `Ask for at most ${MAX_STEP_RANGE_DAYS} days`);
+  return days;
+}
+
+type StepRow = { day: Date; steps: number; points: number; source: StepSource; locked: boolean };
+
+export function fillStepDays(days: string[], rows: StepRow[], todayStr: string) {
+  const byDay = new Map(rows.map((r) => [r.day.toISOString().slice(0, 10), r]));
+  return days.map((day) => {
+    const r = byDay.get(day);
+    return r
+      ? { day, steps: r.steps, points: r.points, source: r.source, locked: r.locked || day < todayStr }
+      : { day, steps: 0, points: 0, source: 'Sensor' as StepSource, locked: day < todayStr };
+  });
+}
+
+export async function listStepDays(userId: string, from: string, to: string, now = new Date()) {
+  const days = stepRange(from, to);
+  const p = await prisma();
+  const rows = await p.dailyStep.findMany({
+    where: { userId, day: { gte: parseDayDate(from), lte: parseDayDate(to) } },
+    select: { day: true, steps: true, points: true, source: true, locked: true },
+  });
+  return { items: fillStepDays(days, rows, manilaTodayInfo(now).dayStr) };
+}

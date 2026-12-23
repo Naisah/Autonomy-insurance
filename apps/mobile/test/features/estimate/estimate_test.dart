@@ -9,8 +9,9 @@ import 'package:mobile/features/estimate/estimate_api.dart';
 import 'package:mobile/features/estimate/estimate_screen.dart';
 
 class FakeEstimateApi implements EstimateApi {
-  FakeEstimateApi([List<EstimateItem>? items]) : items = items ?? [];
+  FakeEstimateApi([List<EstimateItem>? items, this.savedRate]) : items = items ?? [];
   List<EstimateItem> items;
+  final PremiumRate? savedRate;
   final calls = <String>[];
 
   EstimateItem _item(String id, EstimateInputs i, String status) =>
@@ -37,6 +38,9 @@ class FakeEstimateApi implements EstimateApi {
     calls.add('send $id');
     return const EstimateItem(id: 'e1', age: 30, coverageAmount: 2000000, termYears: 20, monthlyPremium: '1818.88', status: 'Sent');
   }
+
+  @override
+  Future<PremiumRate?> rate() async => savedRate;
 }
 
 Future<FakeEstimateApi> pump(WidgetTester tester, {bool waiting = false, FakeEstimateApi? api}) async {
@@ -61,6 +65,25 @@ void main() {
       expect(b.monthlyPremium, v['expectedMonthlyPremium']);
       expect(c(b.base) + c(b.ageAdjustment) + c(b.termAdjustment), c(b.monthlyPremium));
     }
+  });
+
+  test("an Admin-saved rate gives the shared custom-rate vectors", () {
+    final file = jsonDecode(File('../../packages/contracts/test-vectors/premium.json').readAsStringSync()) as Map<String, dynamic>;
+    final custom = file['customRate'] as Map<String, dynamic>;
+    final rate = PremiumRate.fromJson(custom['rate'])!;
+    for (final v in (custom['vectors'] as List).cast<Map<String, dynamic>>()) {
+      final b = breakdownOf(EstimateInputs(v['age'] as int, v['coverageAmount'] as int, v['termYears'] as int), rate);
+      final e = v['expectedBreakdown'] as Map<String, dynamic>;
+      expect([b.base, b.ageAdjustment, b.termAdjustment, b.monthlyPremium], [e['base'], e['ageAdjustment'], e['termAdjustment'], e['monthlyPremium']]);
+    }
+  });
+
+  testWidgets("live premium uses the Admin's current rate", (tester) async {
+    const rate = PremiumRate(baseRate: 0.75, ageFactorPerYear: 0.03, ageFreeUntil: 30, termFactorPerYear: 0.015, formulaVersion: 'v2');
+    await pump(tester, api: FakeEstimateApi(null, rate));
+    await tester.enterText(find.byKey(const Key('coverage')), '2000000');
+    await tester.pump();
+    expect(tester.widget<Text>(find.byKey(const Key('premium'))).data, '₱1,725.00');
   });
 
   testWidgets('premium updates as the client types; range messages', (tester) async {

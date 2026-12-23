@@ -1,4 +1,4 @@
-import type { Claim, ClaimDocument, ClaimEvent, ClaimStatus, ClaimType, PrismaClient, RewardStatus } from '@prisma/client';
+import { Prisma, type Claim, type ClaimDocument, type ClaimEvent, type ClaimStatus, type ClaimType, type PrismaClient, type RewardStatus } from '@prisma/client';
 import { AppError } from '../../errors.js';
 import { prisma } from '../estimates/service.js';
 import { historyOf, manilaToday, statusOn } from '../policies/service.js';
@@ -101,10 +101,39 @@ export async function createClaim(
     throw new AppError('VALIDATION', 'Amount requested cannot exceed policy coverage');
   }
 
+  // Two claims started at once can read the same next number: the unique index rejects the
+  // second, which then retries with a fresh number.
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await createDraft(p, clientUserId, input, eventDt);
+    } catch (err) {
+      if (attempt >= 5 || !isUnique(err)) throw err;
+    }
+  }
+}
+
+const FIRST_CLAIM_NUMBER = 1042;
+
+const isUnique = (e: unknown) => e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002';
+
+/** Next display number, `CLM-` + the highest number so far plus one (spec 04: CLM-1042 first). */
+async function nextClaimNumber(tx: Prisma.TransactionClient): Promise<string> {
+  const rows = await tx.$queryRaw<{ n: number | null }[]>`
+    SELECT MAX(CAST(SUBSTRING(claim_number FROM 5) AS INTEGER)) AS n FROM claims WHERE claim_number ~ '^CLM-[0-9]+$'`;
+  const max = rows[0]?.n;
+  return `CLM-${max == null ? FIRST_CLAIM_NUMBER : Number(max) + 1}`;
+}
+
+async function createDraft(
+  p: PrismaClient,
+  clientUserId: string,
+  input: { policyId: string; claimType: ClaimType; amountRequested: number; description: string },
+  eventDt: Date,
+) {
   const claim = await p.$transaction(async (tx) => {
     const created = await tx.claim.create({
       data: {
-        claimNumber: `CLM-${Date.now().toString().slice(-6)}`,
+        claimNumber: await nextClaimNumber(tx),
         clientUserId,
         policyId: input.policyId,
         claimType: input.claimType,
@@ -323,9 +352,11 @@ export async function decideClaim(
       standardProcessingDays,
       payoutDelayDays: payout.payoutDelayDays,
       payoutDueDate: payout.payoutDueDate,
-      rewardStatusAtApproval: payout.status,
     };
   }
+  // Claim has no rewardStatusAtApproval column: passing one made Prisma reject every approval.
+  if (toStatus === 'Approved' || toStatus === 'Rejected') extraData.decidedAt = now;
+  if (toStatus === 'Paid') extraData.paidAt = now;
 
   const updated = await p.$transaction(async (tx) => {
     await tx.claim.update({ where: { id }, data: { status: toStatus, ...extraData } });

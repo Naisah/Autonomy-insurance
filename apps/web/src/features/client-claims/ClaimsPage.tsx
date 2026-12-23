@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { api, ApiError } from '../../shared/api/client';
 import { ErrorBanner } from '../../shared/ui/ErrorBanner';
 import { Skeleton } from '../../shared/ui/Skeleton';
+import { words } from '../../shared/ui/words';
 
 // web/client-claims (T070, stories D1, D2): list claims, file new claim, view timeline, reply to NeedsInfo.
 
@@ -181,10 +182,10 @@ export function ClientClaimsView() {
               <div className="flex items-center justify-between gap-gutter-md">
                 <div>
                   <p className="font-title text-title-md text-on-surface-strong">
-                    {c.claimNumber ?? 'Draft'} · {c.claimType}
+                    {c.claimNumber ?? 'Draft'} · {words(c.claimType)}
                   </p>
                   <p className="font-body text-body-sm text-on-surface-muted">
-                    Policy {c.policyNumber} · Status: {c.status}
+                    Policy {c.policyNumber} · Status: {words(c.status)}
                   </p>
                 </div>
                 <button
@@ -203,7 +204,7 @@ export function ClientClaimsView() {
       {selected && (
         <section className="space-y-gutter-sm rounded border border-outline bg-surface-card p-gutter-lg">
           <h2 className="font-title text-title-md text-on-surface-strong">
-            Claim {selected.claimNumber ?? 'Draft'} ({selected.status})
+            Claim {selected.claimNumber ?? 'Draft'} ({words(selected.status)})
           </h2>
           <p className="font-body text-body-md">{selected.description}</p>
           {selected.payoutDueDate && (

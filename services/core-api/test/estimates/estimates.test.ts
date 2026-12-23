@@ -4,17 +4,24 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { breakdown, premiumCentavos } from '../../src/modules/estimates/premium.js';
+import { breakdown, premiumCentavos, type Rate } from '../../src/modules/estimates/premium.js';
 import { bearer, fetchJwks, migrate, people, reachable, resetChat, testDbUrl, type Person } from '../chat/helpers.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const vectors = JSON.parse(readFileSync(path.resolve(here, '../../../../packages/contracts/test-vectors/premium.json'), 'utf8')).vectors as {
+type Vector = {
   age: number;
   coverageAmount: number;
   termYears: number;
   expectedCentavos: number;
   expectedMonthlyPremium: string;
-}[];
+  expectedBreakdown?: { base: string; ageAdjustment: string; termAdjustment: string; monthlyPremium: string };
+};
+const vectorFile = JSON.parse(readFileSync(path.resolve(here, '../../../../packages/contracts/test-vectors/premium.json'), 'utf8')) as {
+  vectors: Vector[];
+  customRate: { rate: Rate; vectors: Vector[] };
+};
+const vectors = vectorFile.vectors;
+const custom = vectorFile.customRate;
 
 describe('premium formula v1', () => {
   it('matches every shared vector', () => {
@@ -33,6 +40,14 @@ describe('premium formula v1', () => {
       expect(Object.keys(b).sort()).toEqual(['ageAdjustment', 'base', 'formulaVersion', 'monthlyPremium', 'termAdjustment']);
     }
     expect(breakdown({ age: 30, coverageAmount: 2_000_000, termYears: 20 }).monthlyPremium).toBe('1818.88');
+  });
+
+  it('an Admin-saved rate gives the shared custom-rate vectors', () => {
+    expect(custom.vectors.length).toBeGreaterThanOrEqual(5);
+    for (const v of custom.vectors) {
+      expect(Number(premiumCentavos(v, custom.rate))).toBe(v.expectedCentavos);
+      expect(breakdown(v, custom.rate)).toEqual({ ...v.expectedBreakdown, formulaVersion: custom.rate.formulaVersion });
+    }
   });
 });
 
@@ -126,6 +141,29 @@ describe.skipIf(!up)('estimates routes (Postgres)', () => {
     const id = (await call(people.elena, 'POST', '/estimates', elenaInput)).json().id;
     await prisma.estimate.update({ where: { id }, data: { monthlyPremium: '1700.00', formulaVersion: 'v0' } });
     expect((await call(people.elena, 'GET', `/estimates/${id}`)).json()).toMatchObject({ monthlyPremium: '1700.00', formulaVersion: 'v0' });
+  });
+
+  it('a new Admin rate prices new saves and sends; saved estimates keep their price', async () => {
+    const old = (await call(people.elena, 'POST', '/estimates', elenaInput)).json();
+    const sentOld = (await call(people.elena, 'POST', '/estimates', elenaInput)).json();
+    await call(people.elena, 'POST', `/estimates/${sentOld.id}/send`);
+    await prisma.setting.upsert({
+      where: { key: 'estimate.rate' },
+      update: { value: { ...custom.rate } as Record<string, string | number> },
+      create: { key: 'estimate.rate', value: { ...custom.rate } as Record<string, string | number> },
+    });
+    try {
+      const v = custom.vectors.find((x) => x.age === 30 && x.coverageAmount === 2_000_000 && x.termYears === 20)!;
+      expect((await call(people.elena, 'POST', '/estimates/preview', elenaInput)).json().monthlyPremium).toBe(v.expectedMonthlyPremium);
+      const fresh = (await call(people.elena, 'POST', '/estimates', elenaInput)).json();
+      expect(fresh).toMatchObject({ monthlyPremium: v.expectedMonthlyPremium, formulaVersion: custom.rate.formulaVersion });
+      expect((await call(people.elena, 'GET', `/estimates/${old.id}`)).json()).toMatchObject({ monthlyPremium: '1818.88', formulaVersion: 'v1' });
+      expect((await call(people.elena, 'GET', `/estimates/${sentOld.id}`)).json()).toMatchObject({ monthlyPremium: '1818.88', formulaVersion: 'v1' });
+      // A draft is re-priced when it is sent.
+      expect((await call(people.elena, 'POST', `/estimates/${old.id}/send`)).json()).toMatchObject({ monthlyPremium: v.expectedMonthlyPremium, formulaVersion: custom.rate.formulaVersion });
+    } finally {
+      await prisma.setting.deleteMany({ where: { key: 'estimate.rate' } });
+    }
   });
 
   it('duplicate copies the inputs into a new Draft', async () => {

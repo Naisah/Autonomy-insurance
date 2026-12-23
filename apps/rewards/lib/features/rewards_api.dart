@@ -94,6 +94,8 @@ class LockedDayException implements Exception {
 abstract interface class RewardsApi {
   Future<StepDay> today();
   Future<StepDay> recordSteps(int steps, {String source = 'Sensor'});
+  /// Every day from [from] to [to] (YYYY-MM-DD), oldest first, for the weekly bars.
+  Future<List<StepDay>> stepDays({required String from, required String to});
   Future<RewardSummary> summary();
   Future<RewardEffect> effect();
   Future<RewardSummary> sampleSteps({String targetLevel = 'Gold'});
@@ -136,6 +138,16 @@ class HttpRewardsApi implements RewardsApi {
           options: Options(headers: {'authorization': 'Bearer $t'}),
         );
         return StepDay.fromJson(res.data!);
+      });
+
+  @override
+  Future<List<StepDay>> stepDays({required String from, required String to}) => _run((t) async {
+        final res = await dio.get<Map<String, Object?>>(
+          '/rewards/steps',
+          queryParameters: {'from': from, 'to': to},
+          options: Options(headers: {'authorization': 'Bearer $t'}),
+        );
+        return (res.data!['items'] as List<Object?>).map((e) => StepDay.fromJson(e! as Map<String, Object?>)).toList();
       });
 
   @override

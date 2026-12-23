@@ -4,6 +4,7 @@ import { api, ApiError } from '../../shared/api/client';
 import { ErrorBanner } from '../../shared/ui/ErrorBanner';
 import { Skeleton } from '../../shared/ui/Skeleton';
 import { useToast } from '../../shared/ui/Toast';
+import { words } from '../../shared/ui/words';
 
 // web/client-policy (T066, stories C5, G5). Policy details, the premium schedule with Upcoming,
 // Paid and Overdue chips and effective due dates, the extension card only when the server sends
@@ -55,7 +56,7 @@ function Details({ p }: { p: Policy }) {
         <Row label="Term" value={`${p.termYears} years`} />
         <Row label="Monthly premium" value={peso(p.monthlyPremium)} />
         <Row label="Start date" value={day(p.startDate)} />
-        <Row label="Status" value={p.status} />
+        <Row label="Status" value={words(p.status)} />
         <Row label="Agent" value={p.agent?.fullName ?? 'Not assigned'} />
         <Row
           label="Beneficiaries"

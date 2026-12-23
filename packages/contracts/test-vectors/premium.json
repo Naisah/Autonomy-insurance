@@ -187,5 +187,121 @@
       "expectedCentavos": 218041,
       "expectedMonthlyPremium": "2180.41"
     }
-  ]
+  ],
+  "customRate": {
+    "note": "An Admin-saved rate (settings key estimate.rate, PUT /settings/estimate-rate). Same formula with these four inputs; new estimates use the rate current when they are saved, and saved estimates keep their own premium and formula version.",
+    "rate": {
+      "baseRate": 0.75,
+      "ageFactorPerYear": 0.03,
+      "ageFreeUntil": 30,
+      "termFactorPerYear": 0.015,
+      "formulaVersion": "v2"
+    },
+    "vectors": [
+      {
+        "age": 18,
+        "coverageAmount": 500000,
+        "termYears": 10,
+        "expectedCentavos": 37500,
+        "expectedMonthlyPremium": "375.00",
+        "expectedBreakdown": {
+          "base": "375.00",
+          "ageAdjustment": "0.00",
+          "termAdjustment": "0.00",
+          "monthlyPremium": "375.00"
+        }
+      },
+      {
+        "age": 30,
+        "coverageAmount": 2000000,
+        "termYears": 20,
+        "expectedCentavos": 172500,
+        "expectedMonthlyPremium": "1725.00",
+        "expectedBreakdown": {
+          "base": "1500.00",
+          "ageAdjustment": "0.00",
+          "termAdjustment": "225.00",
+          "monthlyPremium": "1725.00"
+        }
+      },
+      {
+        "age": 31,
+        "coverageAmount": 2000000,
+        "termYears": 20,
+        "expectedCentavos": 177675,
+        "expectedMonthlyPremium": "1776.75",
+        "expectedBreakdown": {
+          "base": "1500.00",
+          "ageAdjustment": "45.00",
+          "termAdjustment": "231.75",
+          "monthlyPremium": "1776.75"
+        }
+      },
+      {
+        "age": 45,
+        "coverageAmount": 1234567,
+        "termYears": 30,
+        "expectedCentavos": 174537,
+        "expectedMonthlyPremium": "1745.37",
+        "expectedBreakdown": {
+          "base": "925.93",
+          "ageAdjustment": "416.66",
+          "termAdjustment": "402.78",
+          "monthlyPremium": "1745.37"
+        }
+      },
+      {
+        "age": 65,
+        "coverageAmount": 20000000,
+        "termYears": 30,
+        "expectedCentavos": 3997500,
+        "expectedMonthlyPremium": "39975.00",
+        "expectedBreakdown": {
+          "base": "15000.00",
+          "ageAdjustment": "15750.00",
+          "termAdjustment": "9225.00",
+          "monthlyPremium": "39975.00"
+        }
+      },
+      {
+        "age": 29,
+        "coverageAmount": 750000,
+        "termYears": 10,
+        "expectedCentavos": 56250,
+        "expectedMonthlyPremium": "562.50",
+        "expectedBreakdown": {
+          "base": "562.50",
+          "ageAdjustment": "0.00",
+          "termAdjustment": "0.00",
+          "monthlyPremium": "562.50"
+        }
+      },
+      {
+        "age": 52,
+        "coverageAmount": 3333333,
+        "termYears": 20,
+        "expectedCentavos": 477250,
+        "expectedMonthlyPremium": "4772.50",
+        "expectedBreakdown": {
+          "base": "2500.00",
+          "ageAdjustment": "1650.00",
+          "termAdjustment": "622.50",
+          "monthlyPremium": "4772.50"
+        }
+      },
+      {
+        "age": 40,
+        "coverageAmount": 999999,
+        "termYears": 10,
+        "expectedCentavos": 97500,
+        "expectedMonthlyPremium": "975.00",
+        "expectedBreakdown": {
+          "base": "750.00",
+          "ageAdjustment": "225.00",
+          "termAdjustment": "0.00",
+          "monthlyPremium": "975.00"
+        }
+      }
+    ]
+  }
 }

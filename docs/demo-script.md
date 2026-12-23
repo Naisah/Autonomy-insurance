@@ -8,9 +8,10 @@ Run from the repository root (stop any running Node dev servers first on Windows
 This starts Postgres via `docker compose up -d postgres` and runs `npm run db:reset` across `auth`, `core-api`, and `rewards-api` using the seed accounts in [seed-readme.md](seed-readme.md).
 
 ## 2. Start Services (separate terminals)
-1. `cd services/auth; npx tsx src/server.ts` (port `4001`)
+The services only read `.env` through `--env-file=.env`. Step 4 and a manager's Reassign client need the local service accounts: keep `CORE_SERVICE_SECRET` and `REWARDS_SERVICE_SECRET` in `services/auth/.env` equal to `SERVICE_CLIENT_SECRET` in `services/core-api/.env` and `services/rewards-api/.env` (all `change-me` in the examples), then reset.
+1. `cd services/auth; npx tsx --env-file=.env src/server.ts` (port `4001`)
 2. `cd services/core-api; npx tsx --env-file=.env src/server.ts` (port `4002`)
-3. `cd services/rewards-api; npx tsx src/server.ts` (port `4003`)
+3. `cd services/rewards-api; npx tsx --env-file=.env src/server.ts` (port `4003`)
 4. `cd apps/web; npm run dev` (port `5173`)
 
 ## 3. End-to-End Demo Script

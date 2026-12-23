@@ -1,7 +1,10 @@
-import { ageFactorScaled, formatMoney, monthlyPremiumCentavos, FORMULA_VERSION } from '../../../../../packages/contracts/src/premium';
+import { DEFAULT_RATE, formatMoney, premiumSteps, type EstimateRate } from '../../../../../packages/contracts/src/premium';
+
+export { DEFAULT_RATE, type EstimateRate };
 
 // Live premium on the page (story C1): the shared formula, no request, so it updates as the
 // client types. The server recomputes on save and send and its number is the one stored.
+// The rate is the Admin's current one (GET /settings/estimate-rate), v1 until it loads.
 
 export const LIMITS = { ageMin: 18, ageMax: 65, coverageMin: 500_000, coverageMax: 20_000_000, terms: [10, 20, 30] as const };
 
@@ -19,19 +22,29 @@ export interface Breakdown {
   formulaVersion: string;
 }
 
-const roundHalfUp = (n: bigint, d: bigint) => (2n * n + d) / (2n * d);
-
 /** Same split as the server: base, age adjustment, term adjustment, adding up to the total. */
-export function breakdown(i: Inputs): Breakdown {
-  const base = Number(roundHalfUp(BigInt(i.coverageAmount) * 7n, 100n));
-  const afterAge = Number(roundHalfUp(BigInt(i.coverageAmount) * 7n * ageFactorScaled(i.age), 100_000n));
-  const total = monthlyPremiumCentavos(i);
+export function breakdown(i: Inputs, rate: EstimateRate = DEFAULT_RATE): Breakdown {
+  const { base, afterAge, total } = premiumSteps(i, rate);
   return {
     base: formatMoney(base),
     ageAdjustment: formatMoney(afterAge - base),
     termAdjustment: formatMoney(total - afterAge),
     monthlyPremium: formatMoney(total),
-    formulaVersion: FORMULA_VERSION,
+    formulaVersion: rate.formulaVersion,
+  };
+}
+
+/** The rate from the server, or null when the reply is not a usable rate. */
+export function rateOf(v: unknown): EstimateRate | null {
+  const r = v as Partial<EstimateRate> | null;
+  const num = (x: unknown) => typeof x === 'number' && Number.isFinite(x) && x >= 0;
+  if (!r || !num(r.baseRate) || !num(r.ageFactorPerYear) || !num(r.ageFreeUntil) || !num(r.termFactorPerYear)) return null;
+  return {
+    baseRate: r.baseRate!,
+    ageFactorPerYear: r.ageFactorPerYear!,
+    ageFreeUntil: r.ageFreeUntil!,
+    termFactorPerYear: r.termFactorPerYear!,
+    formulaVersion: typeof r.formulaVersion === 'string' ? r.formulaVersion : DEFAULT_RATE.formulaVersion,
   };
 }
 

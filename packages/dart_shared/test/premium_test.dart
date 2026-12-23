@@ -22,6 +22,22 @@ void main() {
     });
   }
 
+  final custom = data['customRate'] as Map<String, dynamic>;
+  final rate = PremiumRate.fromJson(custom['rate'])!;
+  for (final v in (custom['vectors'] as List).cast<Map<String, dynamic>>()) {
+    test('custom rate: age ${v['age']}, coverage ${v['coverageAmount']}, term ${v['termYears']}', () {
+      final r = computePremium(age: v['age'] as int, coverageAmount: v['coverageAmount'] as int, termYears: v['termYears'] as int, rate: rate);
+      expect(r.monthlyPremiumCentavos, v['expectedCentavos']);
+      expect(r.monthlyPremium, v['expectedMonthlyPremium']);
+      expect(r.formulaVersion, rate.formulaVersion);
+    });
+  }
+
+  test('a reply that is not a rate gives null', () {
+    expect(PremiumRate.fromJson({'baseRate': 'x'}), isNull);
+    expect(PremiumRate.fromJson(null), isNull);
+  });
+
   test('rejects inputs outside the contract ranges', () {
     expect(() => monthlyPremiumCentavos(age: 17, coverageAmount: 500000, termYears: 10), throwsArgumentError);
     expect(() => monthlyPremiumCentavos(age: 30, coverageAmount: 499999, termYears: 10), throwsArgumentError);

@@ -17,6 +17,7 @@ class _RewardsHomeScreenState extends State<RewardsHomeScreen> {
   final _stepsInput = TextEditingController();
   StepDay? _today;
   RewardSummary? _summary;
+  List<StepDay> _week = const [];
   bool _loading = true;
   bool _sampleMode = false;
   bool _busy = false;
@@ -47,12 +48,28 @@ class _RewardsHomeScreenState extends State<RewardsHomeScreen> {
         _summary = results[1] as RewardSummary;
         _loading = false;
       });
+      await _loadWeek();
     } catch (_) {
       if (!mounted) return;
       setState(() {
         _error = 'Could not load steps.';
         _loading = false;
       });
+    }
+  }
+
+  /// The seven days ending today, for the weekly bars (GET /rewards/steps). A failure here
+  /// keeps the rest of the screen; the bars just stay hidden.
+  Future<void> _loadWeek() async {
+    final day = _today?.day;
+    final end = day == null ? null : DateTime.tryParse('${day}T00:00:00Z');
+    if (day == null || end == null) return;
+    String iso(DateTime d) => d.toIso8601String().substring(0, 10);
+    try {
+      final week = await widget.api.stepDays(from: iso(end.subtract(const Duration(days: 6))), to: day);
+      if (mounted) setState(() => _week = week);
+    } catch (_) {
+      if (mounted) setState(() => _week = const []);
     }
   }
 
@@ -86,6 +103,7 @@ class _RewardsHomeScreenState extends State<RewardsHomeScreen> {
         _today = updated;
         _summary = sum;
       });
+      await _loadWeek();
     } on LockedDayException catch (e) {
       if (mounted) setState(() => _error = e.message);
     } catch (_) {
@@ -109,6 +127,7 @@ class _RewardsHomeScreenState extends State<RewardsHomeScreen> {
         _summary = sum;
         _today = today;
       });
+      await _loadWeek();
     } catch (_) {
       if (mounted) setState(() => _error = 'Could not generate sample steps.');
     } finally {
@@ -231,6 +250,10 @@ class _RewardsHomeScreenState extends State<RewardsHomeScreen> {
               ),
             ),
           ),
+          if (_week.isNotEmpty) ...[
+            const SizedBox(height: AppSpacing.gutterMd),
+            WeekBars(days: _week),
+          ],
           const SizedBox(height: AppSpacing.gutterMd),
           Text(
             'Simulated for this course demo',
@@ -240,5 +263,67 @@ class _RewardsHomeScreenState extends State<RewardsHomeScreen> {
         ],
       ),
     );
+  }
+}
+
+/// This week's steps as seven bars, scaled to 12,000 steps (the top points band).
+class WeekBars extends StatelessWidget {
+  const WeekBars({super.key, required this.days});
+  final List<StepDay> days;
+
+  static const _letters = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
+
+  @override
+  Widget build(BuildContext context) {
+    final total = days.fold<int>(0, (s, d) => s + d.steps);
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpacing.gutterMd),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('This week', style: AppText.titleMd.copyWith(color: AppColors.onSurfaceStrong)),
+            const SizedBox(height: AppSpacing.gutterXs),
+            Text('$total steps in ${days.length} days', key: const Key('week-total'), style: AppText.bodySm.copyWith(color: AppColors.onSurfaceMuted)),
+            const SizedBox(height: AppSpacing.gutterSm),
+            SizedBox(
+              height: 120,
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  for (final d in days)
+                    Expanded(
+                      child: Semantics(
+                        label: '${d.day}: ${d.steps} steps, ${d.points} points',
+                        excludeSemantics: true,
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.end,
+                          children: [
+                            Container(
+                              height: 90 * (d.steps / 12000).clamp(0.02, 1.0),
+                              margin: const EdgeInsets.symmetric(horizontal: 4),
+                              decoration: BoxDecoration(
+                                color: d.points > 0 ? AppColors.primary : AppColors.outline,
+                                borderRadius: BorderRadius.circular(AppRadius.sm),
+                              ),
+                            ),
+                            const SizedBox(height: AppSpacing.gutterXs),
+                            Text(_letter(d.day), style: AppText.labelSm.copyWith(color: AppColors.onSurfaceMuted)),
+                          ],
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  static String _letter(String day) {
+    final d = DateTime.tryParse('${day}T00:00:00Z');
+    return d == null ? '' : _letters[d.weekday - 1];
   }
 }

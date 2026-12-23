@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SessionProvider } from '../shared/session/SessionContext';
-import { AdminView } from './admin/AdminPage';
+import { AdminView, makeTemporaryPassword } from './admin/AdminPage';
 import { AgentClaimsView } from './agent-claims/AgentClaimsPage';
 import { ClientClaimsView } from './client-claims/ClaimsPage';
 import { ProfileView } from './client-profile/ProfilePage';
@@ -121,23 +121,41 @@ describe('Phase 7 web features (T067, T070-T073)', () => {
   it('T072 & T073: manager escalations and admin account creation render cleanly', async () => {
     responder = (m, u) => {
       if (m === 'GET' && u === '/manager/team') return { status: 200, body: { agents: [{ id: 'a1', fullName: 'Maya Santos', availability: 'Available', maxClients: 10, clientCount: 2 }] } };
-      if (m === 'GET' && u === '/escalations') return { status: 200, body: { items: [{ id: 'e1', conversationId: 'cv1', client: { id: 'c1', fullName: 'Elena' }, escalatedBy: { id: 'a1', fullName: 'Maya' }, reason: 'Needs help', status: 'Open' }] } };
+      if (m === 'GET' && u === '/escalations?status=Open') return { status: 200, body: { items: [{ id: 'e1', conversationId: 'cv1', client: { id: 'c1', fullName: 'Elena' }, escalatedBy: { id: 'a1', fullName: 'Maya' }, reason: 'Needs help', status: 'Open' }] } };
       if (m === 'GET' && u === '/notifications') return { status: 200, body: { items: [], unreadCount: 1 } };
       if (m === 'GET' && u === '/settings/claims-processing') return { status: 200, body: { standardProcessingDays: 7 } };
       if (m === 'GET' && u === '/settings/assignment') return { status: 200, body: { defaultMaxClients: 10 } };
-      if (m === 'POST' && u === '/users') return { status: 201, body: { temporaryPassword: 'Temp#12345' } };
+      if (m === 'GET' && u === '/users?role=Manager&status=Active') return { status: 200, body: { items: [{ id: 'm1', fullName: 'Marco Villanueva' }], nextCursor: null } };
+      // The real API returns the new StaffDirectoryEntry, with no password in it.
+      if (m === 'POST' && u === '/users') return { status: 201, body: { id: 'n1', fullName: 'New Agent', role: 'Agent' } };
       return { status: 200, body: {} };
     };
 
     render(<ManagerView />);
     expect(await screen.findByText(/Maya Santos \(Available\)/)).toBeInTheDocument();
     expect(screen.getByText(/Notifications \(1\)/)).toBeInTheDocument();
+    expect(await screen.findByText('1 open escalation needs your review.')).toBeInTheDocument();
 
     cleanup();
     render(<AdminView />);
+    expect(await screen.findByRole('option', { name: 'Marco Villanueva' })).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText('Full name'), { target: { value: 'New Agent' } });
     fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'new@test.local' } });
     fireEvent.click(screen.getByRole('button', { name: 'Create account' }));
-    expect(await screen.findByText('Temp#12345')).toBeInTheDocument();
+    const shown = await screen.findByText(/^[A-Za-z0-9]{12}$/);
+
+    const post = vi.mocked(fetch).mock.calls.find(([, init]) => (init as RequestInit | undefined)?.method === 'POST');
+    const sent = JSON.parse(String((post![1] as RequestInit).body)) as Record<string, string>;
+    expect(sent).toMatchObject({ fullName: 'New Agent', email: 'new@test.local', role: 'Agent', reportsTo: 'm1' });
+    expect(sent.temporaryPassword).toBe(shown.textContent);
+  });
+
+  it('T073: temporary passwords meet the auth rule (a letter and a number, 8+ characters)', () => {
+    for (let i = 0; i < 50; i++) {
+      const pw = makeTemporaryPassword();
+      expect(pw).toMatch(/^[A-Za-z0-9]{12}$/);
+      expect(pw).toMatch(/[A-Za-z]/);
+      expect(pw).toMatch(/[0-9]/);
+    }
   });
 });

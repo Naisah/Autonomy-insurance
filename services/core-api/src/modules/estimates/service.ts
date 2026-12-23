@@ -2,7 +2,7 @@ import { Prisma, type PrismaClient, type Estimate as EstimateRow } from '@prisma
 import type { Actor } from '../../access/can.js';
 import { db } from '../../db.js';
 import { AppError } from '../../errors.js';
-import { breakdown, premiumCentavos, money, type PremiumInput } from './premium.js';
+import { DEFAULT_RATE, breakdown, premiumCentavos, money, type PremiumInput, type Rate } from './premium.js';
 
 // Estimates (T036, stories C1 to C4). The server recomputes the premium on save, edit and send and
 // stores it with the formula version, so a later rate change never alters a saved estimate (C3).
@@ -13,15 +13,32 @@ export async function prisma(): Promise<PrismaClient> {
   return (await db()) as unknown as PrismaClient;
 }
 
-/** What to store for these inputs. */
-export function priced(i: PremiumInput) {
+/** The Admin's current rate (settings key estimate.rate), or formula v1 when none is saved. */
+export async function currentRate(): Promise<Rate> {
+  const p = await prisma();
+  const row = await p.setting.findUnique({ where: { key: 'estimate.rate' } });
+  const v = row?.value as Partial<Rate> | null | undefined;
+  if (!v || typeof v.baseRate !== 'number' || typeof v.ageFactorPerYear !== 'number' || typeof v.ageFreeUntil !== 'number' || typeof v.termFactorPerYear !== 'number') {
+    return DEFAULT_RATE;
+  }
+  return {
+    baseRate: v.baseRate,
+    ageFactorPerYear: v.ageFactorPerYear,
+    ageFreeUntil: v.ageFreeUntil,
+    termFactorPerYear: v.termFactorPerYear,
+    formulaVersion: typeof v.formulaVersion === 'string' ? v.formulaVersion : DEFAULT_RATE.formulaVersion,
+  };
+}
+
+/** What to store for these inputs at this rate. */
+export function priced(i: PremiumInput, rate: Rate = DEFAULT_RATE) {
   return {
     age: i.age,
     coverageAmount: new Prisma.Decimal(i.coverageAmount),
     termYears: i.termYears,
-    monthlyPremium: new Prisma.Decimal(money(premiumCentavos(i))),
-    breakdown: breakdown(i) as unknown as Prisma.InputJsonValue,
-    formulaVersion: 'v1',
+    monthlyPremium: new Prisma.Decimal(money(premiumCentavos(i, rate))),
+    breakdown: breakdown(i, rate) as unknown as Prisma.InputJsonValue,
+    formulaVersion: rate.formulaVersion,
   };
 }
 
@@ -68,7 +85,7 @@ export async function ownEstimate(actor: Actor, id: string) {
 
 export async function create(actor: Actor, i: PremiumInput) {
   const p = await prisma();
-  const e = await p.estimate.create({ data: { clientUserId: actor.userId, status: 'Draft', ...priced(i) }, include: { policy: { select: { id: true } } } });
+  const e = await p.estimate.create({ data: { clientUserId: actor.userId, status: 'Draft', ...priced(i, await currentRate()) }, include: { policy: { select: { id: true } } } });
   return toEstimateDto(e);
 }
 
@@ -91,7 +108,7 @@ export async function update(actor: Actor, id: string, i: PremiumInput) {
   if (!(EDITABLE as readonly string[]).includes(e.status)) throw new AppError('INVALID_STATE', 'Only a draft or an estimate with changes requested can be edited');
   const p = await prisma();
   // Guarded by status so a concurrent send or approval wins cleanly.
-  const res = await p.estimate.updateMany({ where: { id, status: { in: [...EDITABLE] } }, data: { ...priced(i), status: 'Draft' } });
+  const res = await p.estimate.updateMany({ where: { id, status: { in: [...EDITABLE] } }, data: { ...priced(i, await currentRate()), status: 'Draft' } });
   if (res.count === 0) throw new AppError('INVALID_STATE', 'Only a draft or an estimate with changes requested can be edited');
   return toEstimateDto(await ownEstimate(actor, id));
 }
@@ -107,7 +124,7 @@ export async function send(actor: Actor, id: string) {
   if (!(EDITABLE as readonly string[]).includes(e.status)) throw new AppError('INVALID_STATE', 'This estimate was already sent');
   const p = await prisma();
   const input = { age: e.age, coverageAmount: e.coverageAmount.toNumber(), termYears: e.termYears };
-  const res = await p.estimate.updateMany({ where: { id, status: { in: [...EDITABLE] } }, data: { ...priced(input), status: 'Sent', sentAt: new Date() } });
+  const res = await p.estimate.updateMany({ where: { id, status: { in: [...EDITABLE] } }, data: { ...priced(input, await currentRate()), status: 'Sent', sentAt: new Date() } });
   if (res.count === 0) throw new AppError('INVALID_STATE', 'This estimate was already sent');
   return toEstimateDto(await ownEstimate(actor, id));
 }
