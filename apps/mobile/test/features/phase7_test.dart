@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mobile/shared/words.dart';
 import 'package:mobile/features/biometric/biometric_lock.dart';
 import 'package:mobile/features/claims/claims_api.dart';
 import 'package:mobile/features/claims/claims_screen.dart';
@@ -105,13 +106,13 @@ void main() {
   testWidgets('T088: claims list, payout date, and NeedsInfo reply', (tester) async {
     await tester.pumpWidget(MaterialApp(home: Scaffold(body: ClaimsScreen(api: _FakeClaimsApi()))));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('CLM-1001 · CriticalIllness'));
+    await tester.tap(find.text('CLM-1001 · Critical illness'));
     await tester.pumpAndSettle();
     expect(find.textContaining('Payout due: 2026-12-15'), findsOneWidget);
     await tester.enterText(find.byKey(const Key('claim-reply-input')), 'Attached receipt');
     await tester.tap(find.byKey(const Key('claim-reply-send')));
     await tester.pumpAndSettle();
-    expect(find.text('CLM-1001 (UnderReview)'), findsOneWidget);
+    expect(find.text('CLM-1001 (Under review)'), findsOneWidget);
   });
 
   testWidgets('T089: profile saves preferences and toggles device-only biometric', (tester) async {
@@ -171,5 +172,11 @@ void main() {
     await tester.tap(find.byKey(const Key('claim-submit')));
     await tester.pumpAndSettle();
     expect(find.text('Amount is above the coverage'), findsOneWidget);
+  });
+
+  test('server codes read as words', () {
+    expect(words('CriticalIllness'), 'Critical illness');
+    expect(words('NeedsInfo'), 'Needs info');
+    expect(words('Paid'), 'Paid');
   });
 }

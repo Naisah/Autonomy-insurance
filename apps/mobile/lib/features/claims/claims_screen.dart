@@ -2,6 +2,7 @@ import 'package:dart_shared/theme/theme.dart';
 import 'package:flutter/material.dart';
 
 import '../../shared/states.dart';
+import '../../shared/words.dart';
 import 'claims_api.dart';
 
 /// mobile/claims screen (T088, stories D1, D2).
@@ -116,8 +117,8 @@ class _ClaimsScreenState extends State<ClaimsScreen> {
         for (final c in items)
           Card(
             child: ListTile(
-              title: Text('${c.claimNumber ?? 'Draft'} · ${c.claimType}'),
-              subtitle: Text('Policy ${c.policyNumber} · ${c.status}'),
+              title: Text('${c.claimNumber ?? 'Draft'} · ${words(c.claimType)}'),
+              subtitle: Text('Policy ${c.policyNumber} · ${words(c.status)}'),
               onTap: () => setState(() => _selected = c),
             ),
           ),
@@ -129,7 +130,7 @@ class _ClaimsScreenState extends State<ClaimsScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('${_selected!.claimNumber ?? 'Draft'} (${_selected!.status})', style: AppText.titleMd),
+                  Text('${_selected!.claimNumber ?? 'Draft'} (${words(_selected!.status)})', style: AppText.titleMd),
                   const SizedBox(height: AppSpacing.gutterXs),
                   Text(_selected!.description, style: AppText.bodyMd),
                   if (_selected!.payoutDueDate != null) ...[
