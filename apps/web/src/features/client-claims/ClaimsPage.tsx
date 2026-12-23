@@ -63,11 +63,17 @@ export function ClientClaimsView() {
   const fileClaim = async (e: FormEvent) => {
     e.preventDefault();
     if (busy || !policyId || !description.trim()) return;
+    // The server only says "Invalid request" for these, so name the field here.
+    const amount = Number(amountRequested);
+    if (!amountRequested.trim() || !Number.isFinite(amount) || amount <= 0) {
+      setError('Enter an amount above ₱0.');
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
       const created = (await api('post', '/claims', {
-        body: { policyId, claimType, eventDate, amountRequested: Number(amountRequested), description: description.trim() },
+        body: { policyId, claimType, eventDate, amountRequested: amount, description: description.trim() },
       })) as unknown as ClaimItem;
       const submitted = (await api('post', `/claims/${created.id}/submit`)) as unknown as ClaimItem;
       setDescription('');
