@@ -115,7 +115,7 @@ export function EscalationsView() {
                   role="radio"
                   aria-checked={status === s}
                   onClick={() => setStatus(s)}
-                  className={`min-h-[36px] rounded-full px-gutter-md font-label text-label-lg ${status === s ? 'bg-primary text-on-primary' : 'border border-outline'}`}
+                  className={`min-h-[44px] rounded-full px-gutter-md font-label text-label-lg ${status === s ? 'bg-primary text-on-primary' : 'border border-outline'}`}
                 >
                   {s}
                 </button>

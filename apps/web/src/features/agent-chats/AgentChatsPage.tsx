@@ -145,7 +145,7 @@ export default function AgentChatsPage() {
                   role="radio"
                   aria-checked={filter === f}
                   onClick={() => setFilter(f)}
-                  className={`min-h-[36px] rounded-full px-gutter-md font-label text-label-lg ${filter === f ? 'bg-primary text-on-primary' : 'border border-outline'}`}
+                  className={`min-h-[44px] rounded-full px-gutter-md font-label text-label-lg ${filter === f ? 'bg-primary text-on-primary' : 'border border-outline'}`}
                 >
                   {f === 'all' ? 'All' : f === 'unread' ? 'Unread' : 'Escalated'}
                 </button>

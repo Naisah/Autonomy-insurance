@@ -33,3 +33,10 @@ The services only read `.env` through `--env-file=.env`. Step 4 and a manager's 
 6. **Manager & Admin**:
    - Agent escalates a chat; Manager views `/manager`, resolves or reassigns the client within the team.
    - Admin opens `/admin`, creates a new Agent account (temporary password shown once), and updates `standardProcessingDays`.
+
+## 4. Smoke Test Before the Talk (T110)
+With the four services from section 2 running on freshly reset data, run the browser smoke flows for every role from `apps/web`:
+```powershell
+$env:E2E_STACK='1'; npx playwright test demo-stack; $env:E2E_STACK=$null
+```
+It signs in as each role, sends a chat message that reaches the agent live, sends an estimate that the agent approves into a policy, files a claim that the agent approves, opens the manager's Escalations and Reports, and has the Admin create a staff account. These flows change the demo data (a new estimate, policy, claim, chat message and a `smoke.manager.*` account), so run the one-command reset again before presenting. Without `E2E_STACK=1` the spec is skipped, so the usual `npx playwright test` is unaffected.

@@ -69,7 +69,7 @@ function LimitEditor({ row, onSaved }: { row: TeamRow; onSaved: () => void }) {
         type="button"
         disabled={!valid || saving || n === row.maxClients}
         onClick={() => void save()}
-        className="min-h-[36px] rounded-full border border-outline px-gutter-sm font-label text-label-sm disabled:opacity-50"
+        className="min-h-[44px] rounded-full border border-outline px-gutter-sm font-label text-label-sm disabled:opacity-50"
       >
         Save
       </button>

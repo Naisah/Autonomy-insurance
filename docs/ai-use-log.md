@@ -40,3 +40,4 @@
 | 2026-12-21 | Claude | Laptop test run and demo bug fixes (claim approval 500, settings save 500, concurrent JWKS 401, Admin create account, Close period now, npm 11 build scripts, stale e2e) | Each fix with a test; all suites pass | (pending) |
 | 2026-12-22 | Claude | Staff screens: agent Chats, Manager Escalations and Reports, Admin Roles, Reports and Settings (apps/web/src/features) | Built from design/stitch/web; 15 unit tests | (pending) |
 | 2026-12-22 | Claude | Bug fixes: estimate-rate save 400, claim numbers, Admin deactivate value, reassign through auth, readable claim labels, Rewards weekly bars (GET /rewards/steps) | Each fix with a test | (pending) |
+| 2026-12-23 | Claude | Phase 8 finish: estimate rate fixes, smoke flows per role (apps/web/e2e/demo-stack.spec.ts), 44px touch targets, security and UX rechecks, project documentation (docs/project-documentation.md) | 6 smoke flows pass on the local stack; UX sweep clean on 18 pages | (pending) |

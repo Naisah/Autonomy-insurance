@@ -17,7 +17,7 @@
 | 13 | Working web and mobile apps with the Must features | apps/, services/ (tasks in spec 07) | Not started |
 | 14 | Test and bug log | docs/bug-log.md | Start in Sprint 2 |
 | 15 | UI/UX review | docs/ux-review.md (task T112) | Sprint 3 |
-| 16 | Project documentation (required) | docs/ (task T113) | Sprint 4 |
+| 16 | Project documentation (required) | docs/project-documentation.md (task T113) | Written Dec 23, 2026; FAQ check and reviewer names still needed |
 | 17 | Presentation or demo (not confirmed as required) | docs/demo-script.md (task T111) | Confirm with the professor |
 | 18 | Final Scrum guide | docs/sprints/ (task T114) | Sprint 4 |
 | 19 | AI use disclosure log | docs/ai-use-log.md and docs/agent-log.md | Running |

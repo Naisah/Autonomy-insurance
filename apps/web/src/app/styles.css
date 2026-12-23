@@ -10,3 +10,16 @@
 body {
   @apply bg-surface font-body text-on-surface;
 }
+
+/* Touch targets of at least 44px on every control (spec 05, ux-review T112). Utility classes
+   still win where a control sets its own larger size. */
+@layer base {
+  button,
+  select,
+  textarea,
+  [role='button'],
+  [role='tab'],
+  input:not([type='checkbox']):not([type='radio']):not([type='hidden']):not([type='range']) {
+    min-height: 44px;
+  }
+}

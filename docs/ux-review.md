@@ -15,3 +15,10 @@ Applies to: `apps/web`, `apps/mobile`, `apps/rewards`
   - Empty states with clear next actions
   - Waiting client state (`"You're waiting for an agent"`) disables agent chat and estimate send, while keeping AI assistant and estimate drafting enabled
 - [x] **Simulation disclosures**: Payment (`Mark as paid (demo)`), Rewards (`Simulated for this course demo`), and Demo actions (`Generate sample steps`, `Close period now`) are explicitly labeled.
+
+## Recheck, Dec 23, 2026 (all 18 web pages, after the staff screens were built)
+Ran a scripted sweep over every navigation page for the four roles, at 1280 px and 390 px wide: every button, link, input, select and textarea was measured and checked for an accessible name and a label.
+- Found: 60 controls under 44 px on 9 pages (form fields at 30 to 34 px, filter chips at 26 to 36 px, text buttons such as Duplicate, Mark read and Remove band at 16 to 22 px). Most were on the new Admin Settings and Roles pages.
+- Fixed: a base rule in `apps/web/src/app/styles.css` gives every control a 44 px minimum height, and the filter chips on Agent Chats, Manager Escalations and Manager Reports went from 36 px to 44 px. The sweep now reports no control under 44 px on any page at either width.
+- No control lacked an accessible name, and every field has a label.
+- Not rechecked here: the Flutter screens (unchanged since the first pass) and colour contrast, which still uses only the Stitch tokens.
