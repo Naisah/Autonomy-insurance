@@ -1,4 +1,4 @@
-// Spec 02 D1, D2, D3, G4 and G5, criterion by criterion, against Postgres. Skips without Postgres.
+// Spec 02 D1, D2, D3, F4 (open claims), G4 and G5, criterion by criterion, against Postgres. Skips without Postgres.
 // Added in the spec review of Dec 24, 2026: the claim timeline had no "who", and the G5 effect log
 // wrote no PayoutDelay rows and no policy on CollectionExtension rows (spec 04 reward_effects).
 import path from 'node:path';
@@ -44,6 +44,7 @@ describe.skipIf(!up)('spec 02 claims and reward results (Postgres)', () => {
       (await import('../../src/modules/claims/routes.js')).claimsRoutes,
       (await import('../../src/modules/claims-review/routes.js')).claimsReviewRoutes,
       (await import('../../src/modules/rewards/routes.js')).rewardsRoutes,
+      (await import('../../src/modules/dashboard/routes.js')).dashboardRoutes,
     ];
     app = await buildApp({ modulesDir: path.join(here, 'no-modules') });
     for (const r of routes) await app.register(r({ fetch: fetchJwks, rateLimitMax: 100_000 }));
@@ -136,6 +137,18 @@ describe.skipIf(!up)('spec 02 claims and reward results (Postgres)', () => {
       expect(mine.payoutDelayDays).toBe(5);
       expect(mine.reasonLabel).toBe('Based on your Rewards activity');
       expect(mine.payoutDueDate).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    });
+  });
+
+  describe('F4 client dashboard', () => {
+    it('lists the open claims, not drafts or decided ones', async () => {
+      await draft();
+      const open = await filed();
+      const rejected = await filed();
+      await decide(rejected.id, { action: 'Reject', note: 'Not covered' });
+      const d = (await app.inject({ method: 'GET', url: '/dashboard', headers: bearer(people.elena) })).json();
+      expect(d.openClaims.map((c: { id: string; status: string }) => [c.id, c.status])).toEqual([[open.id, 'Submitted']]);
+      expect(d.openClaims[0]).toMatchObject({ claimNumber: open.claimNumber, policyNumber: expect.stringMatching(/^INS-/) });
     });
   });
 

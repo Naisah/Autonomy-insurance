@@ -181,6 +181,19 @@ async function createDraft(
   return toClaimClient(claim, await namesFor(p, [claim]));
 }
 
+/** The client's open claims (Submitted, Under review, Needs info), newest first, for the dashboard (F4). */
+export async function openClaimsOf(clientUserId: string) {
+  const p = await prisma();
+  const rows = await p.claim.findMany({
+    where: { clientUserId, status: { in: ['Submitted', 'UnderReview', 'NeedsInfo'] } },
+    orderBy: { createdAt: 'desc' },
+    take: 5,
+    include: claimInclude,
+  });
+  const names = await namesFor(p, rows);
+  return rows.map((r) => toClaimClient(r, names));
+}
+
 export async function listClientClaims(clientUserId: string) {
   const p = await prisma();
   const rows = await p.claim.findMany({
