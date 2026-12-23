@@ -131,6 +131,7 @@ describe.skipIf(!up)('spec 02 claims and reward results (Postgres)', () => {
       expect(staff).not.toHaveProperty('payoutDelayDays');
       expect(JSON.stringify(staff)).not.toMatch(/reward|Rewards activity/i);
       expect(staff).toMatchObject({ status: 'Approved', amountApproved: '40000.00' });
+      expect(Date.parse(staff.decidedAt)).toBeGreaterThan(Date.parse(staff.submittedAt) - 1);
       const mine = (await app.inject({ method: 'GET', url: `/claims/${c.id}`, headers: bearer(people.elena) })).json();
       expect(mine.payoutDelayDays).toBe(5);
       expect(mine.reasonLabel).toBe('Based on your Rewards activity');

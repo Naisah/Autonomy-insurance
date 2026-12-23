@@ -140,6 +140,8 @@ class _ClaimsScreenState extends State<ClaimsScreen> {
                       'Payout due: ${day(_selected!.payoutDueDate!)}${_selected!.reasonLabel != null ? ' · ${_selected!.reasonLabel}' : ''}',
                       style: AppText.bodySm.copyWith(color: AppColors.primary),
                     ),
+                    // Spec 02 X7 and G5: payouts and reward effects are labeled as simulated.
+                    Text('Simulated for this course demo. No money moves.', style: AppText.labelSm.copyWith(color: AppColors.onSurfaceMuted)),
                   ],
                   // Spec 02 D2 and D3: the timeline, with who, when and each note (what a Needs info asks for).
                   if (_selected!.timeline.isNotEmpty) ...[

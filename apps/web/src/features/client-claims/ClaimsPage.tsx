@@ -265,6 +265,10 @@ export function ClientClaimsView() {
               {selected.reasonLabel ? ` · ${selected.reasonLabel}` : ''}
             </p>
           )}
+          {selected.payoutDueDate && (
+            // Spec 02 X7 and G5: payouts and reward effects are labeled as simulated.
+            <p className="font-body text-body-sm text-on-surface-muted">Simulated for this course demo. No money moves.</p>
+          )}
           <ul className="space-y-gutter-xs border-t border-outline pt-gutter-sm">
             {selected.timeline.map((t, idx) => (
               // Spec 02 D3: each change with who, when and note.

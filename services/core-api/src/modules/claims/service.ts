@@ -56,6 +56,8 @@ export function toClaimClient(c: ClaimWithRelations, names: Names = new Map()) {
     payoutDueDate: c.payoutDueDate ? dateOnly(c.payoutDueDate) : null,
     payoutDelayDays: c.payoutDelayDays,
     reasonLabel: c.payoutDelayDays > 0 ? 'Based on your Rewards activity' : null,
+    submittedAt: c.submittedAt?.toISOString() ?? null,
+    decidedAt: c.decidedAt?.toISOString() ?? null,
     createdAt: c.createdAt.toISOString(),
   };
 }
@@ -88,6 +90,9 @@ export function toClaimStaff(c: ClaimWithRelations, clientName: string, names: N
       actor: actorOf(e.actorUserId, names),
       createdAt: e.createdAt.toISOString(),
     })),
+    // Spec 02 D3: the agent sees the approval date (decidedAt), never the payout date.
+    submittedAt: c.submittedAt?.toISOString() ?? null,
+    decidedAt: c.decidedAt?.toISOString() ?? null,
     createdAt: c.createdAt.toISOString(),
   };
 }
@@ -269,7 +274,7 @@ export async function submitClaim(clientUserId: string, id: string) {
 
   const updated = await p.$transaction(async (tx) => {
     // A repeated submit that lost the race is still a success: the claim is Submitted.
-    if (await moveClaim(tx, id, 'Draft', { status: 'Submitted' })) {
+    if (await moveClaim(tx, id, 'Draft', { status: 'Submitted', submittedAt: new Date() })) {
       await tx.claimEvent.create({ data: { claimId: id, actorUserId: clientUserId, fromStatus: 'Draft', toStatus: 'Submitted' } });
     }
     return tx.claim.findUniqueOrThrow({ where: { id }, include: claimInclude });

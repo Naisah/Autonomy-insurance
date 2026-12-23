@@ -88,6 +88,7 @@ describe('Phase 7 web features (T067, T070-T073)', () => {
     expect(await screen.findByText(/CLM-1001/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /^Details for / }));
     expect(screen.getByText(/Payout due date: Dec 15, 2026/)).toBeInTheDocument();
+    expect(screen.getByText('Simulated for this course demo. No money moves.')).toBeInTheDocument();
     // Spec 02 D3: who, when (Manila time) and note for each change.
     expect(screen.getByText(/by Maya Santos · Dec 1, 2026, 9:05/)).toBeInTheDocument();
     expect(screen.getByText('Please add the hospital bill')).toBeInTheDocument();
@@ -141,6 +142,37 @@ describe('Phase 7 web features (T067, T070-T073)', () => {
     fireEvent.click(await screen.findByRole('button', { name: /^Review \S/ }));
     fireEvent.click(screen.getByRole('button', { name: 'Reject' }));
     expect(await screen.findByText(/note is required/i)).toBeInTheDocument();
+  });
+
+  it('an approved claim shows the agent the approved amount, approval date and status, and no payout date', async () => {
+    responder = (m, u) =>
+      m === 'GET' && u === '/agent/claims'
+        ? {
+            status: 200,
+            body: {
+              items: [
+                {
+                  id: 'c1',
+                  claimNumber: 'CLM-1001',
+                  client: { id: 'u1', fullName: 'Elena Rostova' },
+                  policyNumber: 'POL-1001',
+                  claimType: 'Disability',
+                  eventDate: '2026-12-01',
+                  amountRequested: '10000.00',
+                  amountApproved: '8000.00',
+                  description: 'Hospitalization',
+                  status: 'Approved',
+                  decidedAt: '2026-12-03T02:00:00Z',
+                },
+              ],
+            },
+          }
+        : { status: 200, body: {} };
+    render(<AgentClaimsView />);
+    fireEvent.click(await screen.findByRole('button', { name: /^Review \S/ }));
+    expect(screen.getByText(/Approved ₱8,000\.00 on Dec 3, 2026/)).toBeInTheDocument();
+    expect(screen.getByText('Simulated: no money moves.')).toBeInTheDocument();
+    expect(screen.queryByText(/payout/i)).not.toBeInTheDocument();
   });
 
   it('T072 & T073: manager escalations and admin account creation render cleanly', async () => {

@@ -114,6 +114,7 @@ void main() {
     await tester.tap(find.text('CLM-1001 · Critical illness'));
     await tester.pumpAndSettle();
     expect(find.textContaining('Payout due: Dec 15, 2026'), findsOneWidget);
+    expect(find.text('Simulated for this course demo. No money moves.'), findsOneWidget);
     // Spec 02 D2 and D3: the timeline shows who, when and what the agent asked for.
     expect(find.textContaining(RegExp(r'^Needs info by Maya Santos · Dec \d+, 2026, \d+:05 (AM|PM)$')), findsOneWidget);
     expect(find.text('Please add the hospital bill'), findsOneWidget);
