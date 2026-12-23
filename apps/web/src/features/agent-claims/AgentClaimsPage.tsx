@@ -98,6 +98,7 @@ export function AgentClaimsView() {
                   setSelected(c);
                   setAmountApproved(c.amountRequested);
                 }}
+                aria-label={`Review ${c.claimNumber}`}
                 className="min-h-[44px] rounded-full border border-outline px-gutter-md font-label text-label-lg text-on-surface-strong"
               >
                 Review

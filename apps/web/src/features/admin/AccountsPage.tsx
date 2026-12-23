@@ -138,6 +138,7 @@ function LimitCell({ row, onSaved }: { row: Account; onSaved: () => void }) {
         type="button"
         onClick={() => void save()}
         disabled={!valid || saving || n === row.maxClients}
+        aria-label={`Save limit for ${row.fullName}`}
         className="rounded border border-outline px-gutter-xs font-label text-label-sm disabled:opacity-50"
       >
         Save

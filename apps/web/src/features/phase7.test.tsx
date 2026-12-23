@@ -83,7 +83,7 @@ describe('Phase 7 web features (T067, T070-T073)', () => {
     };
     render(<ClientClaimsView />);
     expect(await screen.findByText(/CLM-1001/)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Details' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Details for / }));
     expect(screen.getByText(/Payout due date: Dec 15, 2026/)).toBeInTheDocument();
     expect(screen.getByText('Describe what happened to submit the claim.')).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText('Description'), { target: { value: 'Hospital stay' } });
@@ -131,7 +131,7 @@ describe('Phase 7 web features (T067, T070-T073)', () => {
       return { status: 200, body: {} };
     };
     render(<AgentClaimsView />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Review' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Review \S/ }));
     fireEvent.click(screen.getByRole('button', { name: 'Reject' }));
     expect(await screen.findByText(/note is required/i)).toBeInTheDocument();
   });

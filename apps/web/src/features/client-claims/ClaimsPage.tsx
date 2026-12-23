@@ -239,6 +239,7 @@ export function ClientClaimsView() {
                 <button
                   type="button"
                   onClick={() => setSelected(c)}
+                  aria-label={`Details for ${c.claimNumber ?? 'draft claim'}`}
                   className="min-h-[44px] rounded-full border border-outline px-gutter-md font-label text-label-lg text-on-surface-strong"
                 >
                   Details

@@ -151,7 +151,7 @@ describe('estimate page', () => {
     items = [est({ status: 'Sent' })];
     reply = (m, url) => (m === 'POST' && url === '/estimates/e1/duplicate' ? { status: 201, body: est({ id: 'e9' }) } : { status: 404, body: {} });
     render(<EstimateView waiting={false} />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Duplicate' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Duplicate estimate for ₱/ }));
     expect(await screen.findByRole('button', { name: 'Save changes' })).toBeEnabled();
   });
 
