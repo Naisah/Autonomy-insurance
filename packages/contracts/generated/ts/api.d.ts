@@ -1505,6 +1505,11 @@ export interface components {
             email: string;
             password: string;
             client?: components["schemas"]["ClientKind"];
+            /**
+             * @description The Rewards app's email sign-in. Gives a rewards-api session with the refresh token in the body; any role but Client gets 403.
+             * @enum {string}
+             */
+            clientId?: "rewards";
         };
         /**
          * @description web gets the refresh token as an httpOnly cookie; mobile in the body
@@ -2322,6 +2327,7 @@ export interface operations {
             };
             400: components["responses"]["Validation"];
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             429: components["responses"]["AccountBlocked"];
         };
     };

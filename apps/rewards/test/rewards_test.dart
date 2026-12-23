@@ -98,7 +98,6 @@ class _FakeRewardsApi implements RewardsApi {
   @override
   Future<StepDay> today() async => currentToday;
 
-  @override
   final savedDays = <String?>[];
   /// The server's today; a save for any earlier day is refused, as after midnight.
   String serverToday = '2026-12-20';
