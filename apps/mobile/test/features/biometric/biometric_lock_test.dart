@@ -37,10 +37,10 @@ class _Store implements BiometricStore {
 
 const elena = SessionUser(id: 'c', fullName: 'Elena Rostova', role: AppRole.client);
 
-Future<(SessionController, BiometricLock)> start(WidgetTester tester, _Checker checker, _Store store, {bool stored = true}) async {
+Future<(SessionController, BiometricLock)> start(WidgetTester tester, _Checker checker, _Store store, {bool stored = true, SessionUser user = elena}) async {
   final storage = MemoryTokenStorage();
   if (stored) await storage.write(tokens('t'));
-  final session = SessionController(storage: storage, gateway: FakeGateway(user: elena));
+  final session = SessionController(storage: storage, gateway: FakeGateway(user: user));
   final lock = BiometricLock(checker: checker, store: store, session: session);
   addTearDown(lock.dispose);
   await tester.pumpWidget(AutonomyMobileApp(session: session, lock: lock));
@@ -94,6 +94,40 @@ void main() {
     expect(await lock.setEnabled(true), isFalse);
     expect(lock.enabled, isFalse);
     expect(store.writes, 0);
+  });
+
+  testWidgets('a page opened on top of the tabs is hidden while locked and back after unlock', (tester) async {
+    final checker = _Checker();
+    final (_, lock) = await start(tester, checker, _Store(true));
+    final nav = Navigator.of(tester.element(find.text('Home').first));
+    nav.push(MaterialPageRoute<void>(builder: (_) => const Scaffold(body: Text('Secret policy page'))));
+    await tester.pumpAndSettle();
+    expect(find.text('Secret policy page'), findsOneWidget);
+
+    checker.pass = false;
+    lock.didChangeAppLifecycleState(AppLifecycleState.paused);
+    lock.didChangeAppLifecycleState(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+    expect(lock.locked, isTrue);
+    expect(find.byKey(const Key('biometric-gate')), findsOneWidget);
+    expect(find.text('Secret policy page'), findsNothing); // offstage, not shown or announced
+
+    checker.pass = true;
+    await tester.tap(find.byKey(const Key('biometric-unlock')));
+    await tester.pumpAndSettle();
+    expect(lock.locked, isFalse);
+    expect(find.text('Secret policy page'), findsOneWidget); // same page, still open
+  });
+
+  testWidgets('an agent turns the lock on from Profile in the top bar (no Rewards there)', (tester) async {
+    final checker = _Checker();
+    final (_, lock) = await start(tester, checker, _Store(), user: const SessionUser(id: 'a', fullName: 'Maya Santos', role: AppRole.agent));
+    await tester.tap(find.byKey(const Key('agent-profile')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('open-rewards')), findsNothing);
+    await tester.tap(find.byKey(const Key('biometric-toggle')));
+    await tester.pumpAndSettle();
+    expect(lock.enabled, isTrue);
   });
 
   testWidgets('a password sign-in is not locked', (tester) async {

@@ -107,6 +107,7 @@ class _AutonomyMobileAppState extends State<AutonomyMobileApp> {
       title: 'Autonomy Insurance',
       theme: autonomyTheme(),
       routes: MobileRoutes.routes,
+      builder: (context, child) => LockCover(session: widget.session, lock: widget.lock, child: child ?? const SizedBox.shrink()),
       home: AppShell(session: widget.session, lock: widget.lock),
     );
   }

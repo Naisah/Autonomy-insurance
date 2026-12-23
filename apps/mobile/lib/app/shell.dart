@@ -39,22 +39,44 @@ class AppShell extends StatelessWidget {
                 ),
               );
             }
-            final app = RoleTabs(user: user, tabs: tabs, onSignOut: session.signOut, session: session, lock: lock);
-            if (lock == null || !lock.locked) return app;
-            // The tabs stay mounted under the lock, so unlocking returns to the same screen.
-            return Stack(children: [
-              ExcludeSemantics(child: Offstage(child: app)),
-              BiometricGate(
-                key: const Key('biometric-gate'),
-                checker: _LockChecker(lock),
-                hasValidSession: true,
-                promptOnOpen: true,
-                onUnlocked: lock.unlock,
-                onPasswordFallback: session.signOut,
-                child: const SizedBox.shrink(),
-              ),
-            ]);
+            // The lock covers the whole navigator (LockCover), not only these tabs.
+            return RoleTabs(user: user, tabs: tabs, onSignOut: session.signOut, session: session, lock: lock);
         }
+      },
+    );
+  }
+}
+
+/// Covers everything the navigator shows while the app is locked: the tabs and any page opened
+/// on top of them (a client chat, the policy, the Rewards sign-in). Used as MaterialApp.builder.
+/// The tree keeps one shape, so the pages stay mounted and unlocking returns to the same screen.
+class LockCover extends StatelessWidget {
+  const LockCover({super.key, required this.session, required this.lock, required this.child});
+  final SessionController session;
+  final BiometricLock? lock;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final lock = this.lock;
+    if (lock == null) return child;
+    return ListenableBuilder(
+      listenable: Listenable.merge([session, lock]),
+      builder: (context, _) {
+        final locked = lock.locked && session.status == SessionStatus.signedIn;
+        return Stack(children: [
+          ExcludeSemantics(excluding: locked, child: Offstage(offstage: locked, child: TickerMode(enabled: !locked, child: child))),
+          if (locked)
+            BiometricGate(
+              key: const Key('biometric-gate'),
+              checker: _LockChecker(lock),
+              hasValidSession: true,
+              promptOnOpen: true,
+              onUnlocked: lock.unlock,
+              onPasswordFallback: session.signOut,
+              child: const SizedBox.shrink(),
+            ),
+        ]);
       },
     );
   }
@@ -97,7 +119,22 @@ class _RoleTabsState extends State<RoleTabs> {
       appBar: AppBar(
         title: Text(tab.label, style: AppText.titleLg),
         backgroundColor: AppColors.surface,
-        actions: [TextButton(onPressed: widget.onSignOut, child: const Text('Sign out'))],
+        actions: [
+          // Agents have four tabs (spec 06); their Profile (fingerprint unlock, notifications) opens from here.
+          if (widget.user.role == AppRole.agent)
+            IconButton(
+              key: const Key('agent-profile'),
+              tooltip: 'Profile',
+              icon: const Icon(Icons.person_outline),
+              onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
+                builder: (context) => Scaffold(
+                  appBar: AppBar(title: Text('Profile', style: AppText.titleLg), backgroundColor: AppColors.surface),
+                  body: MobileRoutes.agentProfile(context, TabContext(session: widget.session, goTo: _goTo, lock: widget.lock)),
+                ),
+              )),
+            ),
+          TextButton(onPressed: widget.onSignOut, child: const Text('Sign out')),
+        ],
       ),
       body: Column(
         children: [

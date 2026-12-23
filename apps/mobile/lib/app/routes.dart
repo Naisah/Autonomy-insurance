@@ -93,6 +93,13 @@ class MobileRoutes {
     'agent/Claims': (context, t) => AgentClaimsScreen(api: HttpAgentClaimsApi(CoreApi(t.session))),
   };
 
+  /// The agent's Profile, opened from the top bar: the client Profile without Rewards.
+  static Widget agentProfile(BuildContext context, TabContext t) => ProfileScreen(
+        api: HttpPreferencesApi(CoreApi(t.session)),
+        biometricEnabled: t.lock?.enabled ?? false,
+        onBiometricChanged: t.lock?.setEnabled,
+      );
+
   static Widget _agentList(TabContext t, {required bool showStats, bool unreadOnly = false}) => AgentHomeScreen(
         api: HttpAgentApi(t.session),
         rest: HttpChatRest(CoreApi(t.session)),
