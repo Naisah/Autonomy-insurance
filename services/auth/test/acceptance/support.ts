@@ -115,7 +115,7 @@ function assertTestDatabase(): void {
 export async function resetTestData(): Promise<void> {
   assertTestDatabase();
   await testDb().$executeRawUnsafe(
-    'TRUNCATE TABLE "auth_events", "service_accounts", "login_attempts", "sso_codes", "refresh_tokens", "sessions", "users" RESTART IDENTITY CASCADE',
+    'TRUNCATE TABLE "auth_settings", "auth_events", "service_accounts", "login_attempts", "sso_codes", "refresh_tokens", "sessions", "users" RESTART IDENTITY CASCADE',
   );
 }
 

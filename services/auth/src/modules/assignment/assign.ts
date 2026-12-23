@@ -8,7 +8,8 @@ import { writeUserEvent } from '../directory/outbox.js';
 
 type Tx = Prisma.TransactionClient;
 
-// Spec 04: an agent without its own limit uses the default of 10 (Admin setting).
+// Spec 04: an agent without its own limit uses the Admin's default (auth_settings 'assignment',
+// 10 until changed). DEFAULT_MAX_CLIENTS is only the fallback when that row is missing.
 export const DEFAULT_MAX_CLIENTS = 10;
 const LOCK_KEY = 7_202_601; // any fixed bigint; shared by every assignment path
 
@@ -25,7 +26,10 @@ export async function pickAgent(tx: Tx): Promise<string | null> {
     LEFT JOIN users c ON c.reports_to = a.id AND c.role = 'Client' AND c.status = 'Active'
     WHERE a.role = 'Agent' AND a.status = 'Active' AND a.availability = 'Available'
     GROUP BY a.id, a.max_clients, a.created_at
-    HAVING count(c.id) < coalesce(a.max_clients, ${DEFAULT_MAX_CLIENTS})
+    HAVING count(c.id) < coalesce(
+      a.max_clients,
+      (SELECT (value->>'defaultMaxClients')::int FROM auth_settings WHERE key = 'assignment'),
+      ${DEFAULT_MAX_CLIENTS})
     ORDER BY count(c.id) ASC, a.created_at ASC, a.id ASC
     LIMIT 1`;
   return rows[0]?.id ?? null;
@@ -38,6 +42,36 @@ export async function assignNewClient(_clientId: string, tx?: Tx): Promise<strin
   if (!tx) return null;
   await lockAssignment(tx);
   return pickAgent(tx);
+}
+
+// The default limit as auth applies it.
+export async function getDefaultMaxClients(tx: Tx): Promise<number> {
+  const row = await tx.authSetting.findUnique({ where: { key: 'assignment' } });
+  const n = (row?.value as { defaultMaxClients?: unknown } | undefined)?.defaultMaxClients;
+  return typeof n === 'number' && Number.isInteger(n) && n >= 1 ? n : DEFAULT_MAX_CLIENTS;
+}
+
+// Admin changes the default (spec 02 F3): every agent that follows it gets the new limit, with a
+// user.updated event so core-api's directory shows it, and the queue runs so a raised limit takes
+// waiting clients at once. A lowered limit never moves clients away: the agent just gets no new
+// ones until below it. Agents with their own limit keep it.
+export async function setDefaultMaxClients(tx: Tx, n: number): Promise<{ defaultMaxClients: number; agentsUpdated: number; served: number }> {
+  await lockAssignment(tx);
+  await tx.authSetting.upsert({
+    where: { key: 'assignment' },
+    update: { value: { defaultMaxClients: n } },
+    create: { key: 'assignment', value: { defaultMaxClients: n } },
+  });
+  const followers = await tx.user.findMany({
+    where: { role: 'Agent', maxClientsCustom: false, NOT: { maxClients: n } },
+    select: { id: true },
+  });
+  for (const a of followers) {
+    await tx.user.update({ where: { id: a.id }, data: { maxClients: n } });
+    await writeUserEvent(tx, 'user.updated', a.id);
+  }
+  const served = await serveQueue(tx);
+  return { defaultMaxClients: n, agentsUpdated: followers.length, served: served.length };
 }
 
 // Serves the waiting queue oldest first while an agent has room. Each served client gets

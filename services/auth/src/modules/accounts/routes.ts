@@ -15,8 +15,6 @@ import {
   type AccountsStore,
 } from './store.js';
 
-const DEFAULT_MAX_CLIENTS = 10; // spec 04: assignment.defaultMaxClients
-
 const PARENT_ROLE: Partial<Record<Role, Role>> = { Agent: 'Manager', Manager: 'Admin' };
 
 interface Caller {
@@ -158,7 +156,8 @@ const routes: FastifyPluginAsync = async (app) => {
         passwordHash: await hashPassword(body.temporaryPassword),
         role: body.role,
         reportsTo: reportsTo!,
-        maxClients: body.role === 'Agent' ? (body.maxClients ?? DEFAULT_MAX_CLIENTS) : null,
+        // No limit given: the agent follows the Admin's default (spec 04).
+        maxClients: body.role === 'Agent' ? (body.maxClients ?? null) : null,
       });
       return reply.status(201).send(entry(created));
     } catch (err) {
@@ -196,7 +195,8 @@ const routes: FastifyPluginAsync = async (app) => {
       if (!staff(target.role) || !staff(body.role)) throw invalid({ role: 'Only Manager and Agent roles can be switched' });
       patch.role = body.role;
       patch.availability = body.role === 'Agent' ? 'Available' : null;
-      patch.maxClients = body.role === 'Agent' ? (body.maxClients ?? DEFAULT_MAX_CLIENTS) : null;
+      if (body.role === 'Agent' && body.maxClients === undefined) patch.useDefaultLimit = true;
+      else patch.maxClients = body.role === 'Agent' ? body.maxClients! : null;
     }
     if (body.role !== undefined || body.reportsTo !== undefined) {
       const reportsTo = body.reportsTo !== undefined ? body.reportsTo : body.role !== undefined && body.role !== target.role ? null : (target.reportsTo?.id ?? null);

@@ -63,6 +63,8 @@ export async function seed(p: PrismaClient): Promise<void> {
         passwordHash,
         availability: u.role === 'Agent' ? u.availability : null,
         maxClients: u.role === 'Agent' ? u.maxClients : null,
+        // Paolo's 2 is his own limit; the others follow the default (10).
+        maxClientsCustom: u.role === 'Agent' && u.maxClients !== 10,
         waitingSince: u.waitingSince ?? null,
         termsAcceptedAt: u.role === 'Client' ? new Date('2026-11-01T00:00:00Z') : null,
         createdAt: new Date(Date.UTC(2026, 10, 1, 0, USERS.indexOf(u))),
@@ -80,7 +82,7 @@ export async function seedServiceAccounts(p: PrismaClient): Promise<void> {
   const accounts = [
     { name: 'core-api', secret: process.env.CORE_SERVICE_SECRET, audience: 'rewards-api', scopes: ['rewards:close-period'] },
     // One audience per account, so core-api calls auth itself (manager reassign) as core-api-auth.
-    { name: 'core-api-auth', secret: process.env.CORE_SERVICE_SECRET, audience: 'auth', scopes: ['users:reassign'] },
+    { name: 'core-api-auth', secret: process.env.CORE_SERVICE_SECRET, audience: 'auth', scopes: ['users:reassign', 'settings:assignment'] },
     { name: 'rewards-api', secret: process.env.REWARDS_SERVICE_SECRET, audience: 'core-api', scopes: ['reward:write', 'reward:read-effects'] },
   ];
   for (const a of accounts) {
