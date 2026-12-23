@@ -96,7 +96,8 @@ class _RewardsHomeScreenState extends State<RewardsHomeScreen> {
       _error = null;
     });
     try {
-      final updated = await widget.api.recordSteps(steps, source: source);
+      final shown = _today?.day;
+      final updated = await widget.api.recordSteps(steps, source: source, day: shown != null && RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(shown) ? shown : null);
       final sum = await widget.api.summary();
       if (!mounted) return;
       setState(() {
@@ -105,6 +106,10 @@ class _RewardsHomeScreenState extends State<RewardsHomeScreen> {
       });
       await _loadWeek();
     } on LockedDayException catch (e) {
+      if (!mounted) return;
+      // The day on screen has ended (midnight passed while the app was open): move to the new
+      // day, then say why the steps were not saved.
+      await _load();
       if (mounted) setState(() => _error = e.message);
     } catch (_) {
       if (mounted) setState(() => _error = 'Could not save steps.');

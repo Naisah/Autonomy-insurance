@@ -99,8 +99,14 @@ class _FakeRewardsApi implements RewardsApi {
   Future<StepDay> today() async => currentToday;
 
   @override
-  Future<StepDay> recordSteps(int steps, {String source = 'Sensor'}) async {
-    if (lockDay) throw const LockedDayException();
+  final savedDays = <String?>[];
+  /// The server's today; a save for any earlier day is refused, as after midnight.
+  String serverToday = '2026-12-20';
+
+  @override
+  Future<StepDay> recordSteps(int steps, {String source = 'Sensor', String? day}) async {
+    savedDays.add(day);
+    if (lockDay || (day != null && day.compareTo(serverToday) < 0)) throw const LockedDayException();
     final pts = steps >= 12000 ? 30 : steps >= 8000 ? 20 : steps >= 5000 ? 10 : 0;
     currentToday = StepDay(day: '2026-12-20', steps: steps, points: pts, source: source, locked: false);
     currentSummary = RewardSummary(
@@ -191,6 +197,29 @@ void main() {
     await tester.tap(find.byKey(const Key('record-steps')));
     await tester.pumpAndSettle();
     expect(find.text('This day is locked after midnight.'), findsOneWidget);
+  });
+
+  // Guards the bug where steps typed on a screen left open past midnight were saved to the
+  // new day: the app did not say which day it meant, so the server used its own today.
+  testWidgets('steps saved after midnight are refused for the old day, and the new day loads', (tester) async {
+    final api = _FakeRewardsApi();
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: RewardsHomeScreen(api: api))));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('steps-input')), '4000');
+    await tester.tap(find.byKey(const Key('record-steps')));
+    await tester.pumpAndSettle();
+    expect(find.text('4000 steps'), findsOneWidget);
+    final shown = api.currentToday.day;
+    // Midnight passes in Manila while the screen is open.
+    api.serverToday = '2026-12-21';
+    api.currentToday = const StepDay(day: '2026-12-21', steps: 0, points: 0, source: 'Sensor', locked: false);
+    await tester.enterText(find.byKey(const Key('steps-input')), '9000');
+    await tester.tap(find.byKey(const Key('record-steps')));
+    await tester.pumpAndSettle();
+    expect(api.savedDays.last, shown);
+    expect(find.text('This day is locked after midnight.'), findsOneWidget);
+    expect(find.text('0 steps'), findsOneWidget);
+    expect(find.text('4000 steps'), findsNothing);
   });
 
   testWidgets('T102: weekly bars show the seven days ending today', (tester) async {
