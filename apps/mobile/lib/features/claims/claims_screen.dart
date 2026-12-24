@@ -324,10 +324,14 @@ class _FileClaimDialogState extends State<_FileClaimDialog> {
 
   Future<void> _pickEventDate() async {
     final today = DateUtils.dateOnly(DateTime.now());
+    // Events before the policy started are not covered (BUG-2026-12-25-1).
+    final start = DateTime.tryParse(widget.policies.firstWhere((p) => p.id == _policyId).startDate);
+    final first = start == null || start.isAfter(today) ? DateTime(2000) : start;
+    final initial = _eventDate.isAfter(today) ? today : _eventDate;
     final picked = await showDatePicker(
       context: context,
-      initialDate: _eventDate.isAfter(today) ? today : _eventDate,
-      firstDate: DateTime(2000),
+      initialDate: initial.isBefore(first) ? first : initial,
+      firstDate: first,
       lastDate: today,
       helpText: 'When did it happen?',
     );

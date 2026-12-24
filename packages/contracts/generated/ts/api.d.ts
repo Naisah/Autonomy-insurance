@@ -586,8 +586,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Reassign a client to another agent in my team (Manager)
-         * @description core-api checks the team, then calls auth `PUT /internal/users/{id}/reports-to`. The new agent sees the full history; the old agent loses access.
+         * Reassign a client to another agent (Manager within the team, Admin to any active agent)
+         * @description core-api checks the team for a Manager (Admin may pick any active agent, spec 02 A4), then calls auth `PUT /internal/users/{id}/reports-to`. The new agent sees the full history; the old agent loses access. Moving a client to the agent they already have is a 400.
          */
         post: operations["reassignClient"];
         delete?: never;

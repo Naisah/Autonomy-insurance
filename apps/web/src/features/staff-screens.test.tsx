@@ -90,6 +90,31 @@ describe('Admin accounts (Roles tab)', () => {
     expect(await screen.findByText('Maya Santos now reports to Liza Cruz')).toBeInTheDocument();
   });
 
+  // BUG-2026-12-25-1: the Admin can move a client to an agent in any team, after confirming.
+  it('moves a client to another agent after confirming', async () => {
+    const leo = { ...maya, id: 'g3', email: 'leo@example.com', fullName: 'Leo Bautista', reportsTo: { id: 'm2', fullName: 'Liza Cruz' } };
+    const elena = { id: 'c1', email: 'elena@example.com', fullName: 'Elena Rostova', role: 'Client', status: 'Active', reportsTo: { id: 'g1', fullName: 'Maya Santos' } };
+    const base = responder;
+    responder = (m, u, b) => {
+      if (m === 'GET' && u === '/users?role=Agent&status=Active&limit=100') return { status: 200, body: { items: [maya, leo] } };
+      if (m === 'GET' && u === '/users?role=Client&status=Active&limit=100') return { status: 200, body: { items: [elena] } };
+      if (m === 'POST' && u === '/clients/c1/reassign') return { status: 204, body: null };
+      return base(m, u, b);
+    };
+    wrap(<AccountsView />);
+    const move = await screen.findByRole('button', { name: 'Move client' });
+    await waitFor(() => expect(screen.getByLabelText('Client')).toHaveValue('c1'));
+    // Elena already has Maya.
+    expect(move).toBeDisabled();
+    fireEvent.change(screen.getByLabelText('New agent'), { target: { value: 'g3' } });
+    fireEvent.click(move);
+    expect(screen.getByRole('alertdialog', { name: 'Confirm move' })).toHaveTextContent('Move Elena Rostova from Maya Santos to Leo Bautista?');
+    expect(calls.some((c) => c.method === 'POST')).toBe(false);
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm move' }));
+    await waitFor(() => expect(calls.find((c) => c.method === 'POST')).toEqual({ method: 'POST', url: '/clients/c1/reassign', body: { agentId: 'g3' } }));
+    expect(await screen.findByText('Elena Rostova now has Leo Bautista as their agent')).toBeInTheDocument();
+  });
+
   it('saves an agent client limit', async () => {
     wrap(<AccountsView />);
     const input = await screen.findByLabelText('Client limit for Maya Santos');

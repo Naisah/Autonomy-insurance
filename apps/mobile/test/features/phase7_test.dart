@@ -16,7 +16,7 @@ class _FakeBio implements BiometricChecker {
 }
 
 class _FakeClaimsApi implements ClaimsApi {
-  _FakeClaimsApi({this.owned = const [(id: 'p1', policyNumber: 'POL-1001', status: 'Active')], this.refuse, this.drafts = const []});
+  _FakeClaimsApi({this.owned = const [(id: 'p1', policyNumber: 'POL-1001', status: 'Active', startDate: '2026-01-01')], this.refuse, this.drafts = const []});
   final List<ClaimPolicy> owned;
   final List<ClaimSummary> drafts;
   final String? refuse;
@@ -296,8 +296,8 @@ void main() {
     tester.view.physicalSize = const Size(800, 1600);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    const lapsed = (id: 'p0', policyNumber: 'POL-0999', status: 'Lapsed');
-    const active = (id: 'p1', policyNumber: 'POL-1001', status: 'Active');
+    const lapsed = (id: 'p0', policyNumber: 'POL-0999', status: 'Lapsed', startDate: '2026-01-01');
+    const active = (id: 'p1', policyNumber: 'POL-1001', status: 'Active', startDate: '2026-01-01');
     // Only a lapsed policy: the client is told they need one, as with none.
     await tester.pumpWidget(MaterialApp(home: Scaffold(body: ClaimsScreen(api: _FakeClaimsApi(owned: const [lapsed])))));
     await tester.pumpAndSettle();

@@ -67,7 +67,8 @@ class ClaimSummary {
 }
 
 /// A policy a claim can be filed against (D1: only an Active one).
-typedef ClaimPolicy = ({String id, String policyNumber, String status});
+/// [startDate] is the policy's first covered day (YYYY-MM-DD), or '' when not known.
+typedef ClaimPolicy = ({String id, String policyNumber, String status, String startDate});
 
 /// A refused claim, with the server's message when it gave one.
 class ClaimRefused implements Exception {
@@ -109,7 +110,7 @@ class HttpClaimsApi implements ClaimsApi {
         final res = await dio.get<Map<String, Object?>>('/policies', options: o);
         return [
           for (final j in (res.data!['items'] as List).cast<Map<String, Object?>>())
-            (id: j['id'] as String, policyNumber: j['policyNumber'] as String, status: j['status'] as String? ?? 'Active'),
+            (id: j['id'] as String, policyNumber: j['policyNumber'] as String, status: j['status'] as String? ?? 'Active', startDate: j['startDate'] as String? ?? ''),
         ];
       });
 

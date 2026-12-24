@@ -65,7 +65,7 @@ A4 Admin creates accounts; agent assignment, availability and client limits. Adm
 - Assignment rule: choose an Active, Available agent below their limit with the fewest clients (ties: oldest account), in one transaction with the count check so an agent cannot be overfilled.
 - A waiting client is served oldest first. Assignment re-runs when an agent becomes Available, when a new agent is created or activated, when an agent's or the default limit is raised, and when a client is reassigned away from a full agent.
 - An Away agent gets no new clients and keeps existing ones. Their messages queue as normal; a manager can reassign if the wait is long.
-- Admin can move an agent to another manager and reassign a client to another agent.
+- Admin can move an agent to another manager and reassign a client to any active agent, in any team (D-P3). A manager reassigns only within the team (B4).
 - No chat content appears anywhere in admin screens.
 
 A5 Biometric unlock on the device. Client, Agent. Should. 5 points. M. Screens: mobile/biometric-unlock, mobile/client-profile.
@@ -138,7 +138,7 @@ C5 View policy details and premium payment schedule. Client. Should. 3 points. W
 
 D1 File a claim. Client. Should. 5 points. W, M. Screens: web/client-file-claim, mobile/client-file-claim.
 - Steps: policy, details, documents, review. Types: Death, Critical illness, Disability.
-- Required: own Active policy, type, event date (not in the future), amount requested (not above coverage), description. Documents are optional (names and sizes only).
+- Required: own Active policy, type, event date (not in the future, and not before the policy's start date, which the policy did not cover; D-P1), amount requested (not above coverage), description. Documents are optional (names and sizes only).
 - Save draft. Submit creates #CLM-xxxx with status Submitted.
 
 D2 Track claim status. Client. Should. 3 points. W, M. Screens: web/client-claims, web/client-claim-details, mobile/client-claims, mobile/client-claim-details.
@@ -163,7 +163,7 @@ E1 AI chatbot for pre-purchase, in-policy and claim questions. Client. Must. 8 p
 - A waiting client can use the chatbot.
 
 E2 Chatbot hands off to the client's agent. Client. Should. 3 points. W, M.
-- "Talk to my agent", or two "I don't know" answers in a row, sends a short summary as a Handoff message into the agent chat. The agent sees only that summary, never the AI transcript.
+- "Talk to my agent" sends a short summary as a Handoff message into the agent chat. Two "I don't know" answers in a row only suggest it: the button is highlighted, and nothing is sent until the client taps it (D-P2). The agent sees only that summary, never the AI transcript.
 - If the client has no agent yet, the summary waits in the conversation and the client sees "You're waiting for an agent". The agent sees it once assigned.
 
 ### F. Dashboards
@@ -283,7 +283,7 @@ Closed by the updated high-level logic and the team lead's answers:
 - Automatic agent assignment with Available/Away and a client limit (default 10). Waiting clients are served oldest first. Admin and all managers are notified when no agent is available.
 - A waiting client can use the chatbot, save estimates and browse; agent chat and sending an estimate wait for an agent.
 - No agent specialty; all human agents are the same.
-- Chatbot: general knowledge only, chats saved and private to the client, handoff by button or after two "I don't know" answers, canned fallback, English only, summary only to the agent. FAQ drafts are AI-assisted: log them and have a human check that none gives legal or financial advice.
+- Chatbot: general knowledge only, chats saved and private to the client, handoff by button, suggested after two "I don't know" answers, canned fallback, English only, summary only to the agent. FAQ drafts are AI-assisted: log them and have a human check that none gives legal or financial advice.
 - The result endpoint is POST /api/rewards/results (service key only). Agents never see the payout date.
 - [D4] Agent claims review is web only. Manager and admin are web only.
 - [D3] Forgot password is a Could (A6). The client dashboard is its own story (F4).

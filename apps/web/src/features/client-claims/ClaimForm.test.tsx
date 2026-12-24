@@ -113,6 +113,19 @@ describe('claim form', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('Describe what happened.');
   });
 
+  // BUG-2026-12-25-1: an event before the policy started is not covered.
+  it('an event before the policy started stops Review; the date field starts at the policy start', () => {
+    render(<ClaimForm policies={[{ id: 'p1', policyNumber: 'INS-4829', startDate: '2026-11-01' }]} draft={null} onSaved={vi.fn()} onSubmitted={vi.fn()} />);
+    fill();
+    expect(screen.getByLabelText('Event date')).toHaveAttribute('min', '2026-11-01');
+    fireEvent.change(screen.getByLabelText('Event date'), { target: { value: '2026-10-31' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Review claim' }));
+    expect(screen.getByRole('alert')).toHaveTextContent('The event date is before your policy started on 2026-11-01, so it is not covered.');
+    fireEvent.change(screen.getByLabelText('Event date'), { target: { value: '2026-11-01' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Review claim' }));
+    expect(screen.getByText('4. Review your claim')).toBeInTheDocument();
+  });
+
   it('continuing a draft keeps its policy, updates it with PATCH and adds only new documents', async () => {
     const draft = claim({ documents: [{ id: 'd1', fileName: 'old.pdf', fileSizeBytes: 1024, mimeType: 'application/pdf' }] });
     render(<ClaimForm policies={policies} draft={draft} onSaved={vi.fn()} onSubmitted={vi.fn()} />);

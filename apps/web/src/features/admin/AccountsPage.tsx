@@ -6,7 +6,8 @@ import { useToast } from '../../shared/ui/Toast';
 
 // web/admin-accounts (story A4, design admin-accounts): every account with role, reporting line
 // and status; deactivate or reactivate staff, move an agent to another manager, and set an agent's
-// client limit. Admin accounts never see chat content, so nothing here reads it.
+// client limit, and move a client to another agent in any team (spec 02 A4, BUG-2026-12-25-1).
+// Admin accounts never see chat content, so nothing here reads it.
 
 type Role = 'Admin' | 'Manager' | 'Agent' | 'Client';
 type Status = 'Active' | 'Deactivated';
@@ -104,6 +105,96 @@ function AssignPanel({ agents, managers, onSaved }: { agents: Account[]; manager
   );
 }
 
+function MoveClientPanel({ clients, agents, onSaved }: { clients: Account[]; agents: Account[]; onSaved: () => void }) {
+  const toast = useToast();
+  const [clientId, setClientId] = useState('');
+  const [agentId, setAgentId] = useState('');
+  const [confirming, setConfirming] = useState(false);
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    setClientId((cur) => (clients.some((c) => c.id === cur) ? cur : clients[0]?.id ?? ''));
+  }, [clients]);
+  useEffect(() => {
+    setAgentId((cur) => (agents.some((a) => a.id === cur) ? cur : agents[0]?.id ?? ''));
+  }, [agents]);
+
+  const client = clients.find((c) => c.id === clientId);
+  const agent = agents.find((a) => a.id === agentId);
+  const unchanged = client?.reportsTo?.id === agentId;
+
+  const save = async () => {
+    setSaving(true);
+    try {
+      await api('post', `/clients/${clientId}/reassign`, { body: { agentId } });
+      toast(`${client?.fullName ?? 'Client'} now has ${agent?.fullName ?? 'the new agent'} as their agent`, 'success');
+      setConfirming(false);
+      onSaved();
+    } catch (err) {
+      toast(err instanceof ApiError ? err.message : 'Could not move the client', 'error');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        setConfirming(true);
+      }}
+      className="rounded bg-surface-card p-gutter-md shadow-sm"
+      aria-labelledby="move-client-heading"
+    >
+      <h2 id="move-client-heading" className="font-title text-title-lg text-on-surface-strong">Move client to another agent</h2>
+      <p className="font-body text-body-sm text-on-surface-muted">The new agent sees the full chat history. The old agent loses access at once.</p>
+      <label htmlFor="move-client" className="mt-gutter-sm block font-label text-label-lg">
+        Client
+      </label>
+      <select id="move-client" value={clientId} onChange={(e) => { setClientId(e.target.value); setConfirming(false); }} className="mt-1 block w-full rounded border border-outline p-gutter-xs">
+        {clients.map((c) => (
+          <option key={c.id} value={c.id}>
+            {c.fullName}
+            {c.reportsTo ? ` (${c.reportsTo.fullName})` : ' (waiting)'}
+          </option>
+        ))}
+      </select>
+      <label htmlFor="move-agent" className="mt-gutter-sm block font-label text-label-lg">
+        New agent
+      </label>
+      <select id="move-agent" value={agentId} onChange={(e) => { setAgentId(e.target.value); setConfirming(false); }} className="mt-1 block w-full rounded border border-outline p-gutter-xs">
+        {agents.map((a) => (
+          <option key={a.id} value={a.id}>{a.fullName}</option>
+        ))}
+      </select>
+      {!confirming ? (
+        <button
+          type="submit"
+          disabled={!clientId || !agentId || unchanged}
+          className="mt-gutter-md rounded bg-primary px-gutter-md py-gutter-xs font-label text-label-lg text-on-primary disabled:opacity-50"
+        >
+          Move client
+        </button>
+      ) : (
+        <div role="alertdialog" aria-label="Confirm move" className="mt-gutter-md space-y-gutter-sm rounded border border-outline p-gutter-sm">
+          <p className="font-body text-body-sm">
+            Move {client?.fullName} {client?.reportsTo ? `from ${client.reportsTo.fullName} ` : ''}to {agent?.fullName}?
+          </p>
+          <div className="flex gap-gutter-sm">
+            <button type="button" disabled={saving} onClick={() => void save()} className="rounded bg-primary px-gutter-md py-gutter-xs font-label text-label-lg text-on-primary disabled:opacity-50">
+              {saving ? 'Moving…' : 'Confirm move'}
+            </button>
+            <button type="button" onClick={() => setConfirming(false)} className="rounded border border-outline px-gutter-md py-gutter-xs font-label text-label-lg">
+              Cancel
+            </button>
+          </div>
+        </div>
+      )}
+      {unchanged && client && agent && <p className="mt-gutter-xs font-body text-body-sm text-on-surface-muted">{agent.fullName} is already {client.fullName}’s agent.</p>}
+    </form>
+  );
+}
+
 function LimitCell({ row, onSaved }: { row: Account; onSaved: () => void }) {
   const toast = useToast();
   const [value, setValue] = useState(String(row.maxClients ?? 10));
@@ -153,7 +244,7 @@ export function AccountsView() {
   const [q, setQ] = useState('');
   const [search, setSearch] = useState('');
   const [rows, setRows] = useState<Account[] | null>(null);
-  const [staff, setStaff] = useState<{ agents: Account[]; managers: Account[] }>({ agents: [], managers: [] });
+  const [staff, setStaff] = useState<{ agents: Account[]; managers: Account[]; clients: Account[] }>({ agents: [], managers: [], clients: [] });
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
 
@@ -177,13 +268,15 @@ export function AccountsView() {
 
   const loadStaff = useCallback(async () => {
     try {
-      const [a, m] = (await Promise.all([
+      const [a, m, c] = (await Promise.all([
         api('get', '/users?role=Agent&status=Active&limit=100'),
         api('get', '/users?role=Manager&status=Active&limit=100'),
+        // The client list only feeds the move panel; the rest of the page works without it.
+        (api('get', '/users?role=Client&status=Active&limit=100') as Promise<{ items: Account[] }>).catch(() => ({ items: [] })),
       ])) as Array<{ items: Account[] }>;
-      setStaff({ agents: a!.items, managers: m!.items });
+      setStaff({ agents: a!.items, managers: m!.items, clients: c!.items });
     } catch {
-      setStaff({ agents: [], managers: [] });
+      setStaff({ agents: [], managers: [], clients: [] });
     }
   }, []);
 
@@ -321,6 +414,7 @@ export function AccountsView() {
 
         <aside className="flex flex-col gap-gutter-md">
           <AssignPanel agents={staff.agents} managers={staff.managers} onSaved={refresh} />
+          <MoveClientPanel clients={staff.clients} agents={staff.agents} onSaved={refresh} />
           <p className="rounded bg-secondary-container p-gutter-md font-body text-body-sm text-on-secondary-container">
             Admin accounts manage roles and reporting lines only and never have access to client and agent chat content.
           </p>

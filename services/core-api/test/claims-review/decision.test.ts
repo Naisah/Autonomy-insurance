@@ -92,6 +92,8 @@ describe.skipIf(!up)('agent claim decisions (Postgres)', () => {
     const est = (await call(people.elena, 'POST', '/estimates', { age: 30, coverageAmount: 2_000_000, termYears: 20 })).json().id as string;
     await call(people.elena, 'POST', `/estimates/${est}/send`);
     const { policy } = (await call(people.agentA, 'POST', `/agent/estimates/${est}/approve`)).json();
+    // A new policy starts next month; the claim below is for an event after an earlier start.
+    await prisma.policy.update({ where: { id: policy.id }, data: { startDate: new Date('2026-01-01T00:00:00Z') } });
     const body = { policyId: policy.id, claimType: 'Disability', eventDate: '2026-12-01', amountRequested: 10_000, description: 'Hospital stay' };
     const draft = async () => {
       const r = await call(people.elena, 'POST', '/claims', body);

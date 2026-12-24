@@ -219,7 +219,7 @@ Rules:
 - System prompt rules: identify as an AI assistant; no legal or financial advice; no exact personal premiums; no claim decisions; say "I don't know" and offer the agent; never invent policy terms. English only.
 - Output check: a small server-side filter rejects replies that contain a peso figure not in the knowledge base or claim approval language, and replaces them with the fallback "I can't help with that, but your agent can."
 - Storage: AI chats are saved and visible only to the owning client, who can clear them. Clearing deletes the client's `ai_messages` rows.
-- Handoff (E2): triggered by the "Talk to my agent" button, or automatically after two "I don't know" answers in a row. It posts one summary message (kind Handoff) into the client's conversation, built from the last N AI messages. The agent sees only that summary, never the AI transcript.
+- Handoff (E2): triggered by the "Talk to my agent" button. Two "I don't know" answers in a row set `handoffSuggested`, which highlights the button; they send nothing by themselves (D-P2). It posts one summary message (kind Handoff) into the client's conversation, built from the last N AI messages. The agent sees only that summary, never the AI transcript.
 - No agent yet: the handoff is queued by simply existing in the conversation, and the agent sees it once assigned. The client sees "You're waiting for an agent".
 - Rate limit: 20 AI messages per client per hour.
 - AI-assisted work in this repo is logged in docs/ai-use-log.md (X8).
