@@ -3,11 +3,11 @@
 | # | Deliverable | Where it lives | Status |
 |---|---|---|---|
 | 1 | Product backlog: stories, acceptance criteria, points | specs/02-product-spec.md | Draft v2 |
-| 2 | Scrum board, Definition of Done, risk register | Board: set up (GitHub Projects or similar). Definition of Done: specs/00 section 7. Risk register: docs/risk-register.md | Board and register to create |
+| 2 | Scrum board, Definition of Done, risk register | Board: set up (GitHub Projects or similar). Definition of Done: specs/00 section 7. Risk register: docs/risk-register.md | Register drafted Dec 25 (owners for the team); board to create |
 | 3 | Architecture diagram | specs/03-architecture.md section 2 | Draft v2 |
 | 4 | Tech stack justification | specs/00-constitution.md section 4 | Draft, stack to confirm |
-| 5 | Out of scope and assumptions | docs/out-of-scope-and-assumptions.md (from guide sections 9 and 10, plus the logic's assumptions) | To write |
-| 6 | Glossary | docs/glossary.md (guide section 11, plus level, points, service key, waiting queue) | To write |
+| 5 | Out of scope and assumptions | docs/out-of-scope-and-assumptions.md (from the specs and decisions; check against guide sections 9 and 10) | Drafted Dec 25; team to check against the guide |
+| 6 | Glossary | docs/glossary.md (from the specs and the built apps; check against guide section 11) | Drafted Dec 25; team to check against the guide |
 | 7 | Main modules and data flow | specs/03-architecture.md sections 3 and 6 to 9 | Draft v2 |
 | 8 | Database ERD | specs/04-data-model.md | Draft v2 |
 | 9 | REST API endpoint list | specs/05-api-contract.md and packages/contracts/openapi.yaml (task T014) | Notes done, file to write |

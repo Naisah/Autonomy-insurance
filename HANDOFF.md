@@ -36,7 +36,7 @@ Useful documents in the repo:
 - **Chat attachments (T033b).** PR #65 is open and has no working code yet. Dwyane's laptop also has a work-in-progress commit for it on the local branch `agent/T033b-attachments` that is **not pushed to GitHub** (one access test still fails). Ask Dwyane to push it if you want to continue it.
 - **FAQ review.** A person must read the 15 files in `services/core-api/knowledge/` and check none of them gives legal or financial advice, then note it in `docs/ai-use-log.md`.
 - **Gemini key.** Without `GEMINI_API_KEY` in `services/core-api/.env`, the AI tab uses the fake provider, which answers straight from the FAQ files. That is fine for testing and the demo. Add a real key only if you want live Gemini answers.
-- **Course paperwork.** Project documentation (T113), final Scrum guide (T114), glossary, out-of-scope list and risk register are not written yet (see `docs/deliverables-map.md`).
+- **Course paperwork.** Project documentation (T113) is written. The glossary, out-of-scope list and risk register are drafted (`docs/glossary.md`, `docs/out-of-scope-and-assumptions.md`, `docs/risk-register.md`) with the parts only the team can fill in marked. The final Scrum guide (T114) still needs the team's sprint records (see `docs/deliverables-map.md`).
 - **Hosting.** Not done: staging and demo deploys (T115, T116) and signed APKs (T117). The plan is in `docs/deployment-plan.md`. Running everything on one laptop works for the demo in the meantime.
 
 ## How to pull everything
