@@ -69,6 +69,7 @@ describe('Phase 7 web features (T067, T070-T073)', () => {
                 amountApproved: '10000.00',
                 description: 'Hospitalization',
                 status: 'Approved',
+                documents: [{ id: 'd1', fileName: 'bill.pdf', fileSizeBytes: 120_000, mimeType: 'application/pdf' }],
                 timeline: [
                   { id: 't0', fromStatus: 'UnderReview', toStatus: 'NeedsInfo', note: 'Please add the hospital bill', actor: { id: 'a1', fullName: 'Maya Santos' }, createdAt: '2026-12-01T01:05:00Z' },
                   { id: 't1', fromStatus: null, toStatus: 'Approved', note: null, createdAt: '2026-12-02T00:00:00Z' },
@@ -89,6 +90,7 @@ describe('Phase 7 web features (T067, T070-T073)', () => {
     fireEvent.click(screen.getByRole('button', { name: /^Details for / }));
     expect(screen.getByText(/Payout due date: Dec 15, 2026/)).toBeInTheDocument();
     expect(screen.getByText('Simulated for this course demo. No money moves.')).toBeInTheDocument();
+    expect(screen.getByText('Documents: bill.pdf (117 KB)')).toBeInTheDocument();
     // Spec 02 D3: who, when (Manila time) and note for each change.
     expect(screen.getByText(/by Maya Santos · Dec 1, 2026, 9:05/)).toBeInTheDocument();
     expect(screen.getByText('Please add the hospital bill')).toBeInTheDocument();
@@ -99,7 +101,7 @@ describe('Phase 7 web features (T067, T070-T073)', () => {
     expect(screen.getByLabelText('Description')).toHaveAttribute('maxLength', '2000');
     expect(screen.queryByText('Describe what happened to submit the claim.')).not.toBeInTheDocument();
     fireEvent.change(screen.getByLabelText('Amount requested'), { target: { value: '-50' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Submit claim' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Review claim' }));
     expect(await screen.findByText('Enter an amount above ₱0.')).toBeInTheDocument();
     // Retry would only reload the list, so a refused claim offers none.
     expect(screen.queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument();
@@ -110,7 +112,7 @@ describe('Phase 7 web features (T067, T070-T073)', () => {
     render(<ClientClaimsView />);
     expect(await screen.findByText(/You need a policy before you can file a claim/)).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Get an estimate' })).toHaveAttribute('href', '/client/estimate');
-    expect(screen.queryByRole('button', { name: 'Submit claim' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Review claim' })).not.toBeInTheDocument();
   });
 
   it('T071: agent claims requires note on Request info and Reject', async () => {

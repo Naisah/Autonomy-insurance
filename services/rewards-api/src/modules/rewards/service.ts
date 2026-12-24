@@ -2,6 +2,7 @@ import type { PrismaClient, StepSource } from '@prisma/client';
 import { db } from '../../db.js';
 import { AppError } from '../../errors.js';
 import { deliverPendingOutbox, fetchServiceToken, syncStatusOf, type OutboxDeps } from './outbox.js';
+import { queueResult } from './delivery.js';
 import { levelForPoints, manilaTodayInfo, nextLevelInfo, parseDayDate, pointsForSteps, type RewardStatus } from './rules.js';
 
 async function prisma(): Promise<PrismaClient> {
@@ -48,7 +49,7 @@ export async function recordSteps(userId: string, dayStr: string | null, steps: 
     create: { userId, day: dateUtc, steps, points, source },
   });
 
-  await recomputePeriod(p, userId, targetDay.slice(0, 7));
+  await recomputeAndQueue(p, userId, targetDay.slice(0, 7), now);
 
   return {
     day: targetDay,
@@ -57,6 +58,17 @@ export async function recordSteps(userId: string, dayStr: string | null, steps: 
     source: saved.source,
     locked: saved.locked,
   };
+}
+
+/**
+ * Recomputes the month and, when the client's level changed, queues the result for core-api
+ * (spec 02 G4: "when ... a status changes"). The delivery worker sends it.
+ */
+export async function recomputeAndQueue(p: PrismaClient, userId: string, period: string, now = new Date()) {
+  const before = await p.periodSummary.findUnique({ where: { userId_period: { userId, period } } });
+  const after = await recomputePeriod(p, userId, period);
+  if ((before?.rewardStatus ?? 'Bronze') !== after.rewardStatus) await queueResult(p, after, now);
+  return after;
 }
 
 export async function recomputePeriod(p: PrismaClient, userId: string, period: string) {
@@ -127,7 +139,7 @@ export async function generateSampleSteps(userId: string, targetLevel: RewardSta
     total += 30 - (row?.points ?? 0);
   }
   void dayStr;
-  await recomputePeriod(p, userId, period);
+  await recomputeAndQueue(p, userId, period, now);
   return getSummary(userId, now);
 }
 

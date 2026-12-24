@@ -1,9 +1,10 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useState } from 'react';
 import { api, ApiError } from '../../shared/api/client';
 import { ErrorBanner } from '../../shared/ui/ErrorBanner';
 import { Link } from '../../shared/ui/Link';
 import { Skeleton } from '../../shared/ui/Skeleton';
 import { words } from '../../shared/ui/words';
+import { ClaimForm, fileSize, isActive } from './ClaimForm';
 
 // A date-only ISO string in words, like the policy page ("Jan 3, 2027").
 // A timeline time in Manila, like "Dec 24, 2026, 9:05 AM".
@@ -11,7 +12,8 @@ const when = (iso: string) =>
   new Date(iso).toLocaleString('en-PH', { year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Manila' });
 const day = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-PH', { year: 'numeric', month: 'short', day: 'numeric', timeZone: 'UTC' });
 
-// web/client-claims (T070, stories D1, D2): list claims, file new claim, view timeline, reply to NeedsInfo.
+// web/client-claims (T070, stories D1, D2): list claims, file a new claim or continue a draft (ClaimForm),
+// view timeline and documents, reply to NeedsInfo.
 
 export interface ClaimItem {
   id: string;
@@ -24,6 +26,7 @@ export interface ClaimItem {
   amountApproved: string | null;
   description: string;
   status: string;
+  documents: { id: string; fileName: string; fileSizeBytes: number; mimeType: string }[];
   timeline: { fromStatus?: string | null; toStatus: string; note?: string | null; actor?: { id: string; fullName: string } | null; createdAt: string }[];
   payoutDueDate: string | null;
   payoutDelayDays: number;
@@ -33,21 +36,18 @@ export interface ClaimItem {
 interface PolicySummary {
   id: string;
   policyNumber: string;
+  status?: string;
 }
 
 export function ClientClaimsView() {
   const [claims, setClaims] = useState<ClaimItem[] | null>(null);
   const [policies, setPolicies] = useState<PolicySummary[]>([]);
   const [selected, setSelected] = useState<ClaimItem | null>(null);
-  const [policyId, setPolicyId] = useState('');
-  const [claimType, setClaimType] = useState<'Death' | 'CriticalIllness' | 'Disability'>('CriticalIllness');
-  const [eventDate, setEventDate] = useState('2026-12-01');
-  const [amountRequested, setAmountRequested] = useState('10000');
-  const [description, setDescription] = useState('');
+  // The Draft being continued in the form, and a key that gives the form a fresh start.
+  const [editing, setEditing] = useState<ClaimItem | null>(null);
+  const [formKey, setFormKey] = useState(0);
   const [replyNote, setReplyNote] = useState('');
   const [error, setError] = useState<string | null>(null);
-  // A refused claim shows at the form, without Retry: Retry reloads the list and would not resend it.
-  const [formError, setFormError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   const load = async () => {
@@ -58,7 +58,6 @@ export function ClientClaimsView() {
       ]);
       setClaims(cRes.items);
       setPolicies(pRes.items);
-      if (!policyId && pRes.items[0]) setPolicyId(pRes.items[0].id);
     } catch (e: unknown) {
       setError(e instanceof ApiError ? e.message : 'Something went wrong');
     }
@@ -68,30 +67,9 @@ export function ClientClaimsView() {
     void load();
   }, []);
 
-  const fileClaim = async (e: FormEvent) => {
-    e.preventDefault();
-    if (busy || !policyId || !description.trim()) return;
-    // The server only says "Invalid request" for these, so name the field here.
-    const amount = Number(amountRequested);
-    if (!amountRequested.trim() || !Number.isFinite(amount) || amount <= 0) {
-      setFormError('Enter an amount above ₱0.');
-      return;
-    }
-    setBusy(true);
-    setFormError(null);
-    try {
-      const created = (await api('post', '/claims', {
-        body: { policyId, claimType, eventDate, amountRequested: amount, description: description.trim() },
-      })) as unknown as ClaimItem;
-      const submitted = (await api('post', `/claims/${created.id}/submit`)) as unknown as ClaimItem;
-      setDescription('');
-      setSelected(submitted);
-      await load();
-    } catch (e: unknown) {
-      setFormError(e instanceof ApiError ? e.message : 'Something went wrong');
-    } finally {
-      setBusy(false);
-    }
+  const startNew = () => {
+    setEditing(null);
+    setFormKey((k) => k + 1);
   };
 
   const sendReply = async (claimId: string) => {
@@ -123,7 +101,7 @@ export function ClientClaimsView() {
         />
       )}
 
-      {claims && policies.length === 0 ? (
+      {claims && !editing && !policies.some(isActive) ? (
         // A claim needs a policy; say so instead of a form that cannot be sent.
         <section className="space-y-gutter-sm rounded bg-surface-card p-gutter-lg">
           <h2 className="font-title text-title-md text-on-surface-strong">File a claim</h2>
@@ -138,88 +116,21 @@ export function ClientClaimsView() {
           </Link>
         </section>
       ) : (
-      <form onSubmit={(e) => void fileClaim(e)} className="space-y-gutter-md rounded bg-surface-card p-gutter-lg">
-        <h2 className="font-title text-title-md text-on-surface-strong">File a claim</h2>
-        <div className="grid gap-gutter-md sm:grid-cols-2">
-          <label className="block font-body text-body-sm">
-            Policy
-            <select
-              aria-label="Policy"
-              value={policyId}
-              onChange={(e) => setPolicyId(e.target.value)}
-              className="mt-gutter-xs w-full rounded-sm border border-outline bg-surface px-gutter-sm py-gutter-xs"
-            >
-              {policies.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.policyNumber}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="block font-body text-body-sm">
-            Claim type
-            <select
-              aria-label="Claim type"
-              value={claimType}
-              onChange={(e) => setClaimType(e.target.value as typeof claimType)}
-              className="mt-gutter-xs w-full rounded-sm border border-outline bg-surface px-gutter-sm py-gutter-xs"
-            >
-              <option value="CriticalIllness">Critical illness</option>
-              <option value="Disability">Disability</option>
-              <option value="Death">Death</option>
-            </select>
-          </label>
-          <label className="block font-body text-body-sm">
-            Event date
-            <input
-              aria-label="Event date"
-              type="date"
-              value={eventDate}
-              onChange={(e) => setEventDate(e.target.value)}
-              className="mt-gutter-xs w-full rounded-sm border border-outline bg-surface px-gutter-sm py-gutter-xs"
-            />
-          </label>
-          <label className="block font-body text-body-sm">
-            Amount requested (₱)
-            <input
-              aria-label="Amount requested"
-              type="number"
-              value={amountRequested}
-              onChange={(e) => setAmountRequested(e.target.value)}
-              className="mt-gutter-xs w-full rounded-sm border border-outline bg-surface px-gutter-sm py-gutter-xs"
-            />
-          </label>
-        </div>
-        <label className="block font-body text-body-sm">
-          Description
-          <textarea
-            aria-label="Description"
-            rows={2}
-            maxLength={2000}
-            aria-describedby="claim-description-hint"
-            value={description}
-            onChange={(e) => setDescription(e.target.value)}
-            className="mt-gutter-xs w-full rounded-sm border border-outline bg-surface px-gutter-sm py-gutter-xs"
-          />
-        </label>
-        {!description.trim() && (
-          <p id="claim-description-hint" className="font-body text-body-sm text-on-surface-muted">
-            Describe what happened to submit the claim.
-          </p>
-        )}
-        {formError && (
-          <p role="alert" className="font-body text-body-sm text-error">
-            {formError}
-          </p>
-        )}
-        <button
-          type="submit"
-          disabled={busy || !policyId || !description.trim()}
-          className="min-h-[44px] rounded-full bg-primary px-gutter-lg font-label text-label-lg text-on-primary disabled:opacity-50"
-        >
-          Submit claim
-        </button>
-      </form>
+        // A refused claim shows at the form, without Retry: Retry reloads the list and would not resend it.
+        <ClaimForm
+          key={`${editing?.id ?? 'new'}-${formKey}`}
+          policies={policies}
+          draft={editing}
+          onSaved={(c) => {
+            setSelected(c);
+            void load();
+          }}
+          onSubmitted={(c) => {
+            setSelected(c);
+            startNew();
+            void load();
+          }}
+        />
       )}
 
       {!claims ? (
@@ -239,14 +150,29 @@ export function ClientClaimsView() {
                     Policy {c.policyNumber} · Status: {words(c.status)}
                   </p>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => setSelected(c)}
-                  aria-label={`Details for ${c.claimNumber ?? 'draft claim'}`}
-                  className="min-h-[44px] rounded-full border border-outline px-gutter-md font-label text-label-lg text-on-surface-strong"
-                >
-                  Details
-                </button>
+                <div className="flex flex-wrap gap-gutter-xs">
+                  {c.status === 'Draft' && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditing(c);
+                        setSelected(null);
+                      }}
+                      aria-label={`Continue draft ${words(c.claimType)} claim on ${c.policyNumber}`}
+                      className="min-h-[44px] rounded-full bg-primary px-gutter-md font-label text-label-lg text-on-primary"
+                    >
+                      Continue
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setSelected(c)}
+                    aria-label={`Details for ${c.claimNumber ?? 'draft claim'}`}
+                    className="min-h-[44px] rounded-full border border-outline px-gutter-md font-label text-label-lg text-on-surface-strong"
+                  >
+                    Details
+                  </button>
+                </div>
               </div>
             </li>
           ))}
@@ -269,6 +195,11 @@ export function ClientClaimsView() {
             // Spec 02 X7 and G5: payouts and reward effects are labeled as simulated.
             <p className="font-body text-body-sm text-on-surface-muted">Simulated for this course demo. No money moves.</p>
           )}
+          {/* Spec 02 D2: details show the documents (names and sizes). */}
+          <p className="font-body text-body-sm text-on-surface-muted">
+            Documents:{' '}
+            {selected.documents?.length ? selected.documents.map((d) => `${d.fileName} (${fileSize(d.fileSizeBytes)})`).join(', ') : 'none'}
+          </p>
           <ul className="space-y-gutter-xs border-t border-outline pt-gutter-sm">
             {selected.timeline.map((t, idx) => (
               // Spec 02 D3: each change with who, when and note.

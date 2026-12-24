@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:dio/dio.dart';
 import 'package:file_picker/file_picker.dart';
+import '../biometric/biometric_lock.dart';
 import 'package:flutter/foundation.dart';
 import 'package:open_filex/open_filex.dart';
 import 'package:path_provider/path_provider.dart';
@@ -136,10 +137,10 @@ abstract interface class FileSource {
 class DeviceFileSource implements FileSource {
   @override
   Future<PickedFile?> pick({required bool photo}) async {
-    final f = await FilePicker.pickFile(
-      type: photo ? FileType.image : FileType.custom,
-      allowedExtensions: photo ? null : const ['jpg', 'jpeg', 'png', 'pdf'],
-    );
+    final f = await BiometricLock.outsideApp(() => FilePicker.pickFile(
+          type: photo ? FileType.image : FileType.custom,
+          allowedExtensions: photo ? null : const ['jpg', 'jpeg', 'png', 'pdf'],
+        ));
     if (f == null) return null;
     final size = await f.length() ?? 0;
     // Too large: never read it, the check refuses it by size.

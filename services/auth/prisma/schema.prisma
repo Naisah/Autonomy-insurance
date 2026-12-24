@@ -46,6 +46,8 @@ model User {
   mustChangePassword Boolean       @default(false) @map("must_change_password")
   availability       Availability?
   maxClients         Int?          @map("max_clients") @db.SmallInt
+  // false: the agent follows the Admin's default limit (auth_settings 'assignment').
+  maxClientsCustom   Boolean       @default(false) @map("max_clients_custom")
   waitingSince       DateTime?     @map("waiting_since") @db.Timestamptz(6)
   termsAcceptedAt    DateTime?     @map("terms_accepted_at") @db.Timestamptz(6)
   createdAt          DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
@@ -123,6 +125,15 @@ model LoginAttempt {
 
   @@index([email, createdAt])
   @@map("login_attempts")
+}
+
+// Settings auth enforces itself. 'assignment': { defaultMaxClients } (spec 04).
+model AuthSetting {
+  key       String   @id
+  value     Json
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@map("auth_settings")
 }
 
 model ServiceAccount {

@@ -74,6 +74,11 @@ export async function recordRewardResult(input: {
       where: { clientUserId_period: { clientUserId: input.clientId, period: input.period } },
     });
     const replaced = Boolean(existing);
+    // The same result again (an outbox retry after a lost reply, or the demo button pressed twice)
+    // changes nothing: no second history line and no second effect rows.
+    if (existing && existing.points === input.points && existing.rewardStatus === input.status) {
+      return { client_id: input.clientId, period: input.period, status: input.status, replaced: true };
+    }
 
     await tx.rewardResult.upsert({
       where: { clientUserId_period: { clientUserId: input.clientId, period: input.period } },

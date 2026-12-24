@@ -88,4 +88,40 @@ describe.skipIf(!up)('client claim filing rules (Postgres)', () => {
     expect(res.statusCode).toBe(400);
     expect(res.json().error.message).toBe('Claims can only be filed on an active policy');
   });
+
+  // Review of the draft and documents steps (BUG-2026-12-24-9).
+  const draft = async () => (await file({ eventDate: '2026-07-01', amountRequested: 1000 })).json().id as string;
+  const doc = { fileName: 'bill.pdf', fileSizeBytes: 2048, mimeType: 'application/pdf' };
+
+  it('a draft whose policy lapsed since cannot be submitted, and gets no number', async () => {
+    const id = await draft();
+    await prisma.policy.update({ where: { id: policyId }, data: { status: 'Lapsed' } });
+    const res = await app.inject({ method: 'POST', url: `/claims/${id}/submit`, headers: bearer(people.elena) });
+    expect(res.statusCode).toBe(400);
+    expect(res.json().error.message).toMatch(/no longer active/);
+    expect(await prisma.claim.findUniqueOrThrow({ where: { id } })).toMatchObject({ status: 'Draft', claimNumber: null });
+  });
+
+  it("another client's draft cannot be read, changed, given documents or submitted", async () => {
+    const id = await draft();
+    const other = bearer(people.bianca);
+    expect((await app.inject({ url: `/claims/${id}`, headers: other })).statusCode).toBe(404);
+    expect((await app.inject({ method: 'PATCH', url: `/claims/${id}`, headers: other, payload: { description: 'x' } })).statusCode).toBe(404);
+    expect((await app.inject({ method: 'POST', url: `/claims/${id}/documents`, headers: other, payload: doc })).statusCode).toBe(404);
+    expect((await app.inject({ method: 'POST', url: `/claims/${id}/submit`, headers: other })).statusCode).toBe(404);
+    expect(await prisma.claimDocument.count()).toBe(0);
+  });
+
+  it('documents are added only to a Draft or a claim that needs information, at most 10', async () => {
+    const id = await draft();
+    for (let i = 0; i < 10; i++) {
+      expect((await app.inject({ method: 'POST', url: `/claims/${id}/documents`, headers: bearer(people.elena), payload: doc })).statusCode).toBe(201);
+    }
+    const eleventh = await app.inject({ method: 'POST', url: `/claims/${id}/documents`, headers: bearer(people.elena), payload: doc });
+    expect(eleventh.statusCode).toBe(400);
+    await app.inject({ method: 'POST', url: `/claims/${id}/submit`, headers: bearer(people.elena) });
+    const late = await app.inject({ method: 'POST', url: `/claims/${id}/documents`, headers: bearer(people.elena), payload: doc });
+    expect(late.statusCode).toBe(409);
+    expect(await prisma.claimDocument.count({ where: { claimId: id } })).toBe(10);
+  });
 });

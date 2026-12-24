@@ -13,6 +13,8 @@ const { buildApp } = await import('../../src/app.js');
 const { serveQueue } = await import('../../src/modules/assignment/assign.js');
 const { setAssignHook } = await import('../../src/modules/register/assignment.js');
 const { getAccountsStore } = await import('../../src/modules/accounts/store.js');
+const { signServiceToken } = await import('../../src/modules/service-token/token.js');
+const { randomUUID } = await import('node:crypto');
 
 const dbUp = await support.postgresReachable();
 if (!dbUp) console.warn('assignment suite skipped: Postgres not reachable. Run `docker compose up -d postgres`.');
@@ -166,4 +168,72 @@ describe.skipIf(!dbUp)('agent assignment and waiting queue (Postgres)', () => {
     expect(await (await getAccountsStore()).update(moved.id, { reportsTo: off.id }, new Date())).not.toBeNull();
     expect((await p.user.findUniqueOrThrow({ where: { id: w3.id } })).reportsTo).toBe(full.id);
   }, TEST_TIMEOUT);
+
+  // Spec 02 F3: the Admin's default client limit takes effect (auth owns it).
+  describe('default client limit', () => {
+    const svc = (scopes = ['settings:assignment']) => ({ authorization: `Bearer ${signServiceToken({ id: randomUUID(), audience: 'auth', scopes })}` });
+    const put = (n: number, headers = svc()) =>
+      app.inject({ method: 'PUT', url: '/internal/settings/assignment', headers, payload: { defaultMaxClients: n } });
+    const adminAuth = async () => {
+      const login = await app.inject({ method: 'POST', url: '/auth/login', payload: { email: 'admin@example.com', password: 'Passw0rdOk' } });
+      return { authorization: `Bearer ${(login.json() as { accessToken: string }).accessToken}` };
+    };
+
+    it('needs the settings:assignment service scope; a user token or another scope is refused', async () => {
+      expect((await app.inject({ url: '/internal/settings/assignment' })).statusCode).toBe(401);
+      expect((await put(5, svc(['users:reassign']))).statusCode).toBe(403);
+      expect((await put(5, await adminAuth())).statusCode).toBe(403);
+      expect((await put(0)).statusCode).toBe(400);
+      expect((await app.inject({ url: '/internal/settings/assignment', headers: svc() })).json()).toEqual({ defaultMaxClients: 10 });
+    }, TEST_TIMEOUT);
+
+    it('raising it gives agents that follow it the new limit and serves the queue; an own limit stays', async () => {
+      const follows = await agent('follows@example.com'); // 10, nobody set it
+      const own = await agent('own@example.com', { maxClients: 1 });
+      const p = support.testDb();
+      await p.user.update({ where: { id: own.id }, data: { maxClientsCustom: true } });
+      await p.user.update({ where: { id: follows.id }, data: { maxClients: 1 } }); // as if the default had been 1
+      await client('c1@example.com', follows.id);
+      await client('c2@example.com', own.id);
+      const w = await client('w@example.com', null, new Date(Date.UTC(2026, 11, 1)));
+
+      const res = await put(3);
+      expect(res.statusCode).toBe(200);
+      expect(res.json()).toEqual({ defaultMaxClients: 3, agentsUpdated: 1, served: 1 });
+      expect((await p.user.findUniqueOrThrow({ where: { id: follows.id } })).maxClients).toBe(3);
+      expect((await p.user.findUniqueOrThrow({ where: { id: own.id } })).maxClients).toBe(1);
+      expect((await p.user.findUniqueOrThrow({ where: { id: w.id } })).reportsTo).toBe(follows.id);
+      // core-api's directory hears about the new limit.
+      const ev = await p.authEvent.findMany({ where: { type: 'user.updated', payload: { path: ['userId'], equals: follows.id } } });
+      expect(ev).toHaveLength(1);
+      expect((await app.inject({ url: '/internal/settings/assignment', headers: svc() })).json()).toEqual({ defaultMaxClients: 3 });
+    }, TEST_TIMEOUT);
+
+    it('a lowered default stops new clients but moves nobody; new agents get the current default', async () => {
+      const a = await agent('a@example.com');
+      await client('c1@example.com', a.id);
+      await client('c2@example.com', a.id);
+      expect((await put(1)).json()).toMatchObject({ agentsUpdated: 1, served: 0 });
+      const p = support.testDb();
+      expect(await p.user.count({ where: { reportsTo: a.id } })).toBe(2);
+      expect((await register('late@example.com')).statusCode).toBe(201);
+      expect(await agentOf('late@example.com')).toBeNull();
+
+      const auth = await adminAuth();
+      const created = await app.inject({
+        method: 'POST',
+        url: '/users',
+        headers: auth,
+        payload: { fullName: 'New Agent', email: 'new@example.com', role: 'Agent', reportsTo: managerId, temporaryPassword: 'Temp0rarYok' },
+      });
+      expect(created.statusCode).toBe(201);
+      const fresh = await p.user.findUniqueOrThrow({ where: { email: 'new@example.com' } });
+      expect(fresh).toMatchObject({ maxClients: 1, maxClientsCustom: false });
+      // A limit an Admin sets is the agent's own, and the next default change leaves it.
+      expect((await app.inject({ method: 'PATCH', url: `/users/${fresh.id}`, headers: auth, payload: { maxClients: 4 } })).statusCode).toBe(200);
+      await put(6);
+      expect((await p.user.findUniqueOrThrow({ where: { id: fresh.id } })).maxClients).toBe(4);
+      expect((await p.user.findUniqueOrThrow({ where: { id: a.id } })).maxClients).toBe(6);
+    }, TEST_TIMEOUT);
+  });
 });

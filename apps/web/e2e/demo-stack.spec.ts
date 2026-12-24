@@ -76,14 +76,20 @@ test.describe('demo smoke flows on the local stack', () => {
     await expect(maya.getByRole('status').filter({ hasText: /Policy .* created for Nadia Chen/ })).toBeVisible();
   });
 
-  test('claim: client files, agent approves', async ({ browser }) => {
+  test('claim: client saves a draft with a document, reviews and submits; agent approves', async ({ browser }) => {
     const amount = 10_000 + (Date.now() % 9000);
     const elena = await signIn(browser, people.elena);
     await elena.goto(`${WEB}/client/claims`);
     await elena.getByLabel('Event date').fill('2026-12-01');
     await elena.getByLabel('Amount requested').fill(String(amount));
     await elena.getByLabel('Description').fill('Smoke test claim');
+    await elena.getByLabel('Add documents').setInputFiles({ name: 'bill.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4 smoke') });
+    await elena.getByRole('button', { name: 'Save draft' }).click();
+    await expect(elena.getByText(/Draft saved/)).toBeVisible();
+    await elena.getByRole('button', { name: 'Review claim' }).click();
+    await expect(elena.getByText('bill.pdf (1 KB)').first()).toBeVisible();
     await elena.getByRole('button', { name: 'Submit claim' }).click();
+    await expect(elena.getByText(/^Claim CLM-\d+ \(Submitted\)$/)).toBeVisible();
 
     const maya = await signIn(browser, people.maya);
     await maya.goto(`${WEB}/agent/claims`);
