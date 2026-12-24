@@ -97,7 +97,10 @@ export default fp<AuthPluginOptions>(async (app, opts) => {
 
   app.decorate('authenticateService', (scope: string) => async (req: FastifyRequest, reply: FastifyReply) => {
     const c = await claimsFor(req, reply);
-    if (c.sid !== undefined || c.role !== undefined || typeof c.scope !== 'string') throw unauthorized();
+    // A valid user token is a known caller without permission: 403 (spec 02 X2 and G4). Anything
+    // else that is not a service token is not a usable key: 401.
+    if (c.role !== undefined || c.sid !== undefined) throw new AppError('FORBIDDEN', "You don't have access to this");
+    if (typeof c.scope !== 'string') throw unauthorized();
     const scopes = c.scope.split(' ').filter(Boolean);
     if (!scopes.includes(scope)) throw new AppError('FORBIDDEN', "You don't have access to this");
     req.service = { serviceId: c.sub, scopes };

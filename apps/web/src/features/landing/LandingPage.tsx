@@ -25,7 +25,7 @@ const secondaryBtn = 'inline-flex min-h-[44px] items-center rounded-full border 
 export default function LandingPage() {
   return (
     <div className="min-h-screen bg-surface font-body text-on-surface">
-      <header className="mx-auto flex max-w-6xl items-center justify-between gap-gutter-md px-page-margin py-gutter-md">
+      <header className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-gutter-md px-page-margin py-gutter-md">
         <BrandMark light={false} />
         <nav aria-label="Main" className="flex items-center gap-gutter-sm">
           <a href="#how-it-works" className="hidden min-h-[44px] items-center px-gutter-sm font-label text-label-lg text-on-surface md:inline-flex">How it works</a>

@@ -101,6 +101,30 @@ test.describe('demo smoke flows on the local stack', () => {
     await expect(marco.getByRole('main')).toContainText('Team reports');
   });
 
+  // Guards the bug where the agent desk, agent chats, admin accounts, admin settings and the landing
+  // page were wider than a phone: a one-column grid grew to a chat preview's full length, and an
+  // sr-only table header escaped its scroll box. Nothing here changes data.
+  test('every page fits a 360 px phone screen', async ({ browser }) => {
+    const pages: [string | null, string[]][] = [
+      [null, ['/', '/login', '/register']],
+      [people.elena, ['/client', '/client/chat', '/client/assistant', '/client/estimate', '/client/policy', '/client/claims', '/client/profile']],
+      [people.maya, ['/agent', '/agent/chats', '/agent/estimates', '/agent/claims']],
+      [people.marco, ['/manager', '/manager/escalations', '/manager/reports']],
+      [people.admin, ['/admin', '/admin/roles', '/admin/reports', '/admin/settings']],
+    ];
+    for (const [email, paths] of pages) {
+      const page = email ? await signIn(browser, email) : await (await browser.newContext()).newPage();
+      await page.setViewportSize({ width: 360, height: 740 });
+      for (const path of paths) {
+        await page.goto(`${WEB}${path}`);
+        await page.waitForLoadState('networkidle');
+        const width = await page.evaluate(() => document.documentElement.scrollWidth);
+        expect(width, `${path} is ${width}px wide`).toBeLessThanOrEqual(360);
+      }
+      await page.context().close();
+    }
+  });
+
   test('admin creates a staff account and sees the temporary password once', async ({ browser }) => {
     const admin = await signIn(browser, people.admin);
     await admin.goto(`${WEB}/admin`);

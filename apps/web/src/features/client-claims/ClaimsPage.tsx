@@ -6,6 +6,9 @@ import { Skeleton } from '../../shared/ui/Skeleton';
 import { words } from '../../shared/ui/words';
 
 // A date-only ISO string in words, like the policy page ("Jan 3, 2027").
+// A timeline time in Manila, like "Dec 24, 2026, 9:05 AM".
+const when = (iso: string) =>
+  new Date(iso).toLocaleString('en-PH', { year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Manila' });
 const day = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-PH', { year: 'numeric', month: 'short', day: 'numeric', timeZone: 'UTC' });
 
 // web/client-claims (T070, stories D1, D2): list claims, file new claim, view timeline, reply to NeedsInfo.
@@ -21,7 +24,7 @@ export interface ClaimItem {
   amountApproved: string | null;
   description: string;
   status: string;
-  timeline: { fromStatus?: string | null; toStatus: string; note?: string | null; createdAt: string }[];
+  timeline: { fromStatus?: string | null; toStatus: string; note?: string | null; actor?: { id: string; fullName: string } | null; createdAt: string }[];
   payoutDueDate: string | null;
   payoutDelayDays: number;
   reasonLabel: string | null;
@@ -43,6 +46,8 @@ export function ClientClaimsView() {
   const [description, setDescription] = useState('');
   const [replyNote, setReplyNote] = useState('');
   const [error, setError] = useState<string | null>(null);
+  // A refused claim shows at the form, without Retry: Retry reloads the list and would not resend it.
+  const [formError, setFormError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   const load = async () => {
@@ -69,11 +74,11 @@ export function ClientClaimsView() {
     // The server only says "Invalid request" for these, so name the field here.
     const amount = Number(amountRequested);
     if (!amountRequested.trim() || !Number.isFinite(amount) || amount <= 0) {
-      setError('Enter an amount above ₱0.');
+      setFormError('Enter an amount above ₱0.');
       return;
     }
     setBusy(true);
-    setError(null);
+    setFormError(null);
     try {
       const created = (await api('post', '/claims', {
         body: { policyId, claimType, eventDate, amountRequested: amount, description: description.trim() },
@@ -83,7 +88,7 @@ export function ClientClaimsView() {
       setSelected(submitted);
       await load();
     } catch (e: unknown) {
-      setError(e instanceof ApiError ? e.message : 'Something went wrong');
+      setFormError(e instanceof ApiError ? e.message : 'Something went wrong');
     } finally {
       setBusy(false);
     }
@@ -190,6 +195,7 @@ export function ClientClaimsView() {
           <textarea
             aria-label="Description"
             rows={2}
+            maxLength={2000}
             aria-describedby="claim-description-hint"
             value={description}
             onChange={(e) => setDescription(e.target.value)}
@@ -199,6 +205,11 @@ export function ClientClaimsView() {
         {!description.trim() && (
           <p id="claim-description-hint" className="font-body text-body-sm text-on-surface-muted">
             Describe what happened to submit the claim.
+          </p>
+        )}
+        {formError && (
+          <p role="alert" className="font-body text-body-sm text-error">
+            {formError}
           </p>
         )}
         <button
@@ -231,6 +242,7 @@ export function ClientClaimsView() {
                 <button
                   type="button"
                   onClick={() => setSelected(c)}
+                  aria-label={`Details for ${c.claimNumber ?? 'draft claim'}`}
                   className="min-h-[44px] rounded-full border border-outline px-gutter-md font-label text-label-lg text-on-surface-strong"
                 >
                   Details
@@ -253,11 +265,17 @@ export function ClientClaimsView() {
               {selected.reasonLabel ? ` · ${selected.reasonLabel}` : ''}
             </p>
           )}
+          {selected.payoutDueDate && (
+            // Spec 02 X7 and G5: payouts and reward effects are labeled as simulated.
+            <p className="font-body text-body-sm text-on-surface-muted">Simulated for this course demo. No money moves.</p>
+          )}
           <ul className="space-y-gutter-xs border-t border-outline pt-gutter-sm">
             {selected.timeline.map((t, idx) => (
+              // Spec 02 D3: each change with who, when and note.
               <li key={idx} className="font-body text-body-sm text-on-surface-muted">
-                {t.toStatus}
-                {t.note ? ` — ${t.note}` : ''}
+                <span className="text-on-surface">{words(t.toStatus)}</span>
+                {t.actor ? ` by ${t.actor.fullName}` : ''} · {when(t.createdAt)}
+                {t.note ? <span className="block text-on-surface">{t.note}</span> : null}
               </li>
             ))}
           </ul>

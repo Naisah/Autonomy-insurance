@@ -85,16 +85,22 @@ export async function recordRewardResult(input: {
       data: { clientUserId: input.clientId, period: input.period, rewardStatus: input.status, points: input.points },
     });
 
+    // One informational row per Active policy (spec 04 reward_effects). The due dates themselves are
+    // always computed from the history.
     if (extDays > 0) {
-      await tx.rewardEffect.create({
-        data: {
-          clientUserId: input.clientId,
-          historyId: history.id,
-          kind: 'CollectionExtension',
-          days: extDays,
-          reasonLabel: 'Based on your Rewards activity',
-        },
-      });
+      const policies = await tx.policy.findMany({ where: { clientUserId: input.clientId, status: 'Active' }, select: { id: true } });
+      for (const pol of policies) {
+        await tx.rewardEffect.create({
+          data: {
+            clientUserId: input.clientId,
+            historyId: history.id,
+            kind: 'CollectionExtension',
+            policyId: pol.id,
+            days: extDays,
+            reasonLabel: 'Based on your Rewards activity',
+          },
+        });
+      }
     }
 
     return {

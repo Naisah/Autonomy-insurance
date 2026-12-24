@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { api, ApiError, getAccessToken, onSessionExpired, serviceFor, setAccessToken } from './client';
+import { api, ApiError, getAccessToken, onSessionExpired, serviceFor, readable, setAccessToken } from './client';
 
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 
@@ -53,5 +53,17 @@ describe('api client', () => {
     );
     const err = (await api('post', '/auth/login', { body: {}, skipRefresh: true }).catch((e) => e)) as ApiError;
     expect(err).toMatchObject({ status: 429, code: 'ACCOUNT_BLOCKED', retryAfterSeconds: 300, requestId: 'r1' });
+  });
+});
+
+// Pages show only the message, so "Invalid request" left people guessing which field was wrong.
+describe('readable validation messages', () => {
+  it('names the first field when the message is generic', () => {
+    expect(readable('Invalid request', { standardProcessingDays: 'Enter 1 or more' })).toBe('Standard processing days: Enter 1 or more');
+    expect(readable('Invalid input', { 'body.email': 'Enter a valid email address' })).toBe('Email: Enter a valid email address');
+  });
+  it('keeps a specific message, and a generic one without fields', () => {
+    expect(readable('Event date cannot be in the future', { eventDate: 'x' })).toBe('Event date cannot be in the future');
+    expect(readable('Invalid request', {})).toBe('Invalid request');
   });
 });

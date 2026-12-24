@@ -19,6 +19,7 @@ class _FakeClaimsApi implements ClaimsApi {
   final List<ClaimPolicy> owned;
   final String? refuse;
   final filed = <({String policyId, double amount, String description})>[];
+  final eventDates = <String>[];
 
   @override
   Future<List<ClaimPolicy>> policies() async => owned;
@@ -34,12 +35,16 @@ class _FakeClaimsApi implements ClaimsApi {
           status: 'NeedsInfo',
           payoutDueDate: '2026-12-15',
           reasonLabel: 'Based on your Rewards activity',
+          timeline: [
+            (toStatus: 'NeedsInfo', note: 'Please add the hospital bill', actor: 'Maya Santos', createdAt: '2026-12-01T01:05:00Z'),
+          ],
         ),
       ];
   @override
   Future<ClaimSummary> fileAndSubmit({required String policyId, required String claimType, required String eventDate, required double amountRequested, required String description}) async {
     if (refuse != null) throw ClaimRefused(refuse!);
     filed.add((policyId: policyId, amount: amountRequested, description: description));
+    eventDates.add(eventDate);
     return ClaimSummary(
       id: 'c2',
       claimNumber: 'CLM-1002',
@@ -109,6 +114,10 @@ void main() {
     await tester.tap(find.text('CLM-1001 · Critical illness'));
     await tester.pumpAndSettle();
     expect(find.textContaining('Payout due: Dec 15, 2026'), findsOneWidget);
+    expect(find.text('Simulated for this course demo. No money moves.'), findsOneWidget);
+    // Spec 02 D2 and D3: the timeline shows who, when and what the agent asked for.
+    expect(find.textContaining(RegExp(r'^Needs info by Maya Santos · Dec \d+, 2026, \d+:05 (AM|PM)$')), findsOneWidget);
+    expect(find.text('Please add the hospital bill'), findsOneWidget);
     await tester.enterText(find.byKey(const Key('claim-reply-input')), 'Attached receipt');
     await tester.tap(find.byKey(const Key('claim-reply-send')));
     await tester.pumpAndSettle();
@@ -149,9 +158,18 @@ void main() {
 
     await tester.enterText(find.byKey(const Key('claim-amount')), '25000');
     await tester.enterText(find.byKey(const Key('claim-description')), 'Hospital stay');
+    // The event date is the client's to pick (spec 02 D1); it was always today before.
+    await tester.tap(find.byKey(const Key('claim-event-date')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('1').first);
+    await tester.tap(find.text('OK'));
+    await tester.pumpAndSettle();
+    final now = DateTime.now();
+    final first = '${now.year}-${now.month.toString().padLeft(2, '0')}-01';
     await tester.tap(find.byKey(const Key('claim-submit')));
     await tester.pumpAndSettle();
     expect(api.filed.single, (policyId: 'p1', amount: 25000.0, description: 'Hospital stay'));
+    expect(api.eventDates.single, first);
     expect(find.text('Claim CLM-1002 submitted.'), findsOneWidget);
   });
 

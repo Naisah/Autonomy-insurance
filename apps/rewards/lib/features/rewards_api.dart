@@ -93,7 +93,10 @@ class LockedDayException implements Exception {
 
 abstract interface class RewardsApi {
   Future<StepDay> today();
-  Future<StepDay> recordSteps(int steps, {String source = 'Sensor'});
+  /// Saves [steps] for [day] (YYYY-MM-DD), the day the screen shows. Without [day] the server
+  /// uses its own today. Passing it matters after midnight: a screen still showing yesterday
+  /// gets [LockedDayException] instead of putting yesterday's count on the new day.
+  Future<StepDay> recordSteps(int steps, {String source = 'Sensor', String? day});
   /// Every day from [from] to [to] (YYYY-MM-DD), oldest first, for the weekly bars.
   Future<List<StepDay>> stepDays({required String from, required String to});
   Future<RewardSummary> summary();
@@ -131,9 +134,9 @@ class HttpRewardsApi implements RewardsApi {
       });
 
   @override
-  Future<StepDay> recordSteps(int steps, {String source = 'Sensor'}) => _run((t) async {
+  Future<StepDay> recordSteps(int steps, {String source = 'Sensor', String? day}) => _run((t) async {
         final res = await dio.put<Map<String, Object?>>(
-          '/rewards/steps',
+          day == null ? '/rewards/steps' : '/rewards/steps/$day',
           data: {'steps': steps, 'source': source},
           options: Options(headers: {'authorization': 'Bearer $t'}),
         );

@@ -140,7 +140,8 @@ describe.skipIf(!reachable)('POST /internal/directory-events (Postgres)', () => 
 
   it('rejects user tokens, a missing token and the wrong scope', async () => {
     const userToken = token({ sub: ids.client, role: 'Client', sid: 's1' });
-    expect((await post([ev('user.created', ids.client, 1)], `Bearer ${userToken}`)).statusCode).toBe(401);
+    // A valid user token is a known caller without permission (spec 02 X2).
+    expect((await post([ev('user.created', ids.client, 1)], `Bearer ${userToken}`)).statusCode).toBe(403);
     expect((await post([ev('user.created', ids.client, 1)], '')).statusCode).toBe(401);
     expect((await post([ev('user.created', ids.client, 1)], `Bearer ${serviceToken('reward:write')}`)).statusCode).toBe(403);
     expect(await prisma.directoryUser.count()).toBe(0);

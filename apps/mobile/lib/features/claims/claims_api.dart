@@ -33,6 +33,8 @@ class ClaimSummary {
             (
               toStatus: (t as Map)['toStatus'] as String,
               note: t['note'] as String?,
+              actor: (t['actor'] as Map?)?['fullName'] as String?,
+              createdAt: t['createdAt'] as String? ?? '',
             ),
         ],
       );
@@ -46,7 +48,7 @@ class ClaimSummary {
   final String status;
   final String? payoutDueDate;
   final String? reasonLabel;
-  final List<({String toStatus, String? note})> timeline;
+  final List<({String toStatus, String? note, String? actor, String createdAt})> timeline;
 }
 
 /// A policy a claim can be filed against.

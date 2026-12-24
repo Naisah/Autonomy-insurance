@@ -244,7 +244,10 @@ export function EstimateView({ waiting }: { waiting: boolean }) {
                 </button>
                 <span className="flex items-center gap-gutter-sm">
                   <Chip text={STATUS_LABEL[e.status] ?? e.status} />
-                  <button type="button" className="font-label text-label-lg text-primary hover:underline" onClick={() => void duplicate(e)} disabled={busy}>
+                  <button type="button" className="font-label text-label-lg text-primary hover:underline" onClick={() => void duplicate(e)} disabled={busy}
+                    // With several estimates, "Duplicate" alone does not tell a screen reader which one.
+                    aria-label={`Duplicate estimate for ${peso(e.coverageAmount)}, ${e.termYears} years`}
+                  >
                     Duplicate
                   </button>
                 </span>

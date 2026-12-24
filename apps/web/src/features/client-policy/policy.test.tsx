@@ -74,7 +74,7 @@ describe('client policy page', () => {
     expect(screen.getByText('Ana Rostova (Daughter, 100%)')).toBeInTheDocument();
     const first = await screen.findByTestId('item-1');
     expect(within(first).getByText('Paid')).toBeInTheDocument();
-    expect(within(first).queryByRole('button', { name: 'Mark as paid' })).toBeNull();
+    expect(within(first).queryByRole('button', { name: /^Mark as paid/ })).toBeNull();
     expect(within(screen.getByTestId('item-2')).getByText('Upcoming')).toBeInTheDocument();
     expect(screen.queryByTestId('extension')).toBeNull();
     expect(screen.getByText('2 of 240 shown')).toBeInTheDocument();
@@ -99,7 +99,7 @@ describe('client policy page', () => {
     render(<PolicyPage />);
     const row = await screen.findByTestId('item-1');
     expect(screen.getByText('Demo only, simulated. No money moves.')).toBeInTheDocument();
-    fireEvent.click(within(row).getByRole('button', { name: 'Mark as paid' }));
+    fireEvent.click(within(row).getByRole('button', { name: /^Mark as paid, payment due / }));
     expect(await within(screen.getByTestId('item-1')).findByText('Paid')).toBeInTheDocument();
     expect(posts).toEqual(['/policies/p1/schedule/i1/pay']);
   });

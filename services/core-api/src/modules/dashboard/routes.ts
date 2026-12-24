@@ -5,6 +5,7 @@ import { db } from '../../db.js';
 import { AppError } from '../../errors.js';
 import authPlugin, { type AuthPluginOptions } from '../../plugins/auth/index.js';
 import { ensureConversation, listConversations, unreadCount } from '../chat/service.js';
+import { openClaimsOf } from '../claims/service.js';
 import { toEstimateDto } from '../estimates/service.js';
 import { effectsFor, statusOn, toPolicyClient } from '../policies/service.js';
 
@@ -64,9 +65,10 @@ async function clientDashboard(me: Actor) {
     agentStatus: agent ? ('Assigned' as const) : ('Waiting' as const),
     agent: agent ? { id: agent.userId, fullName: agent.fullName, availability: agent.availability ?? 'Away' } : null,
     unreadMessages: await unreadCount(conv.id, me.userId),
-    // Policies (T038) and estimates (T036) use their modules' client mappers; claims come with T040.
+    // Policies (T038), estimates (T036) and claims (T040) use their modules' client mappers.
     ...(await clientWork(p, me.userId)),
-    openClaims: [],
+    // Spec 02 F4: open claims on the first screen. This was always empty, so the card said "No open claims".
+    openClaims: await openClaimsOf(me.userId),
   };
 }
 

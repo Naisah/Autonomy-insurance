@@ -98,6 +98,7 @@ function Schedule({ items, total, onPay, busy }: { items: ScheduleItem[]; total:
                   onClick={() => onPay(i)}
                   disabled={busy !== null}
                   aria-describedby="demo-note"
+                  aria-label={`Mark as paid, payment due ${day(i.effectiveDueDate)}`}
                 >
                   Mark as paid
                 </button>

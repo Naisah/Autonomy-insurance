@@ -69,6 +69,7 @@ function LimitEditor({ row, onSaved }: { row: TeamRow; onSaved: () => void }) {
         type="button"
         disabled={!valid || saving || n === row.maxClients}
         onClick={() => void save()}
+        aria-label={`Save limit for ${row.fullName}`}
         className="min-h-[44px] rounded-full border border-outline px-gutter-sm font-label text-label-sm disabled:opacity-50"
       >
         Save

@@ -39,7 +39,8 @@ class AuthFrame extends StatelessWidget {
               children: [
                 const Icon(Icons.devices_outlined, size: 18, color: AppColors.onSurfaceMuted),
                 const SizedBox(width: AppSpacing.gutterXs),
-                Text('One account works on web and mobile.', style: AppText.bodySm.copyWith(color: AppColors.onSurfaceMuted)),
+                // Flexible so it wraps on a narrow phone or with large text, instead of overflowing.
+                Flexible(child: Text('One account works on web and mobile.', style: AppText.bodySm.copyWith(color: AppColors.onSurfaceMuted))),
               ],
             ),
           ],
