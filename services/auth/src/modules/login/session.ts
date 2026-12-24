@@ -4,14 +4,14 @@ import { ACCESS_TTL_SECONDS, CORE_AUDIENCE, REFRESH_TTL_SECONDS, newRefreshToken
 
 export type ClientKind = 'web' | 'mobile';
 
-export function newSessionTokens(kind: ClientKind): {
+export function newSessionTokens(kind: ClientKind, audience: NewSession['audience'] = 'CoreApi'): {
   refresh: ReturnType<typeof newRefreshToken>;
   session: Omit<NewSession, 'userId'>;
 } {
   const refresh = newRefreshToken();
   return {
     refresh,
-    session: { audience: 'CoreApi', deviceLabel: kind, refreshTokenHash: refresh.hash, refreshExpiresAt: refresh.expiresAt },
+    session: { audience, deviceLabel: kind, refreshTokenHash: refresh.hash, refreshExpiresAt: refresh.expiresAt },
   };
 }
 
@@ -38,9 +38,10 @@ export function authResult(
   user: StoredUser,
   sid: string,
   refreshToken: string,
+  aud: string = CORE_AUDIENCE,
 ): Record<string, unknown> {
   const body: Record<string, unknown> = {
-    accessToken: signAccessToken({ sub: user.id, role: user.role, sid, aud: CORE_AUDIENCE }),
+    accessToken: signAccessToken({ sub: user.id, role: user.role, sid, aud }),
     expiresInSeconds: ACCESS_TTL_SECONDS,
     user: publicUser(user),
   };

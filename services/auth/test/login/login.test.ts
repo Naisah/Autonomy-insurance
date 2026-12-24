@@ -92,6 +92,23 @@ describe('POST /auth/login', () => {
     expect(String(web.headers['set-cookie'])).toContain('HttpOnly');
   });
 
+  it('clientId rewards gives a Rewards session with the refresh token in the body', async () => {
+    const res = await login(app, { ...creds, clientId: 'rewards' });
+    expect(res.statusCode).toBe(200);
+    expect(res.json().refreshToken).toBeTruthy();
+    expect(decodeJwt(res.json().accessToken).claims.aud).toBe('rewards-api');
+    expect(store.sessions[0]!.audience).toBe('RewardsApi');
+  });
+
+  it('clientId rewards refuses staff with 403 and opens no session', async () => {
+    store.users[0]!.role = 'Agent';
+    const res = await login(app, { ...creds, clientId: 'rewards' });
+    expect(res.statusCode).toBe(403);
+    expect(res.json().error.message).toBe('Rewards is for clients only');
+    expect(store.sessions).toHaveLength(0);
+    expect((await login(app, { ...creds, clientId: 'other' })).statusCode).toBe(400);
+  });
+
   it('rejects a malformed body with 400', async () => {
     expect((await login(app, { email: 'not-an-email', password: 'x' })).statusCode).toBe(400);
   });

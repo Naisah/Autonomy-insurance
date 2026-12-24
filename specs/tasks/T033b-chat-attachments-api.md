@@ -1,5 +1,5 @@
 # T033b Chat attachments API (B5)
-Status: Ready. B5 and hosting approved Nov 26, 2026 (branch agent/b5-and-hosting). Start only when that PR and every task in Needs are merged to main.
+Status: Review. B5 and hosting approved Nov 26, 2026 (branch agent/b5-and-hosting).
 Phase: 3
 Tier: T1          Agent: Forge
 Stories: B5             Needs: T033, T034, T011, T014
@@ -34,4 +34,10 @@ Done when:
 Notes:
 - Security-list PR: Sentinel reviews (docs/orca-bots.md section 3.2).
 Questions: (agent writes here, sets Status to Blocked and stops if the spec is silent)
+1. Multipart parsing (raised in the draft PR for this task): took option (a), `@fastify/multipart` added to services/core-api/package.json and the lockfile. Reason: Fastify does not parse multipart itself, and the official plugin enforces the 5,242,880-byte limit while the file streams in; a hand-written parser in a security module is the riskier choice. Easy to revisit.
+2. Admin on GET /attachments/{id}/content: Done-when says 404, but x-roles leaves Admin out and the authorization matrix test (outside Owns) expects 403 for any role outside x-roles, as on every other chat route. Admin is refused by role before any lookup, so the answer is 403 for every id and a file's existence is still not revealed. Others without access (reassigned-away agent, another client, a manager without an Open escalation) get 404.
 Handoff: (agent fills in: what changed, how to run checks, what is left)
+- New module services/core-api/src/modules/attachments: store.ts (FileStore, LocalFileStore, SupabaseFileStore, chosen by STORAGE_DRIVER), sniff.ts (signature, declared type and extension must agree; file names kept as plain text), service.ts (upload, dedupe, transaction with object clean-up, 20 per hour, read check), routes.ts (multipart POST, GET content with nosniff, private no-store and Content-Disposition).
+- Local driver folder: STORAGE_DIR, else `<OS temp>/autonomy-attachments`. STORAGE_DIR is not yet in .env.example (outside Owns).
+- Checks: `npx vitest run test/attachments` in services/core-api (14 tests; Postgres needed for the route suite), full suite 149 pass, `npx tsc --noEmit` clean.
+- Left: the web and phone screens (T063b, T085c).

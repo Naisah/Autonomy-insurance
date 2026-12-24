@@ -46,13 +46,13 @@ class FakePolicyApi implements PolicyApi {
   }
 }
 
-Future<void> pump(WidgetTester tester, PolicyApi api) async {
+Future<void> pump(WidgetTester tester, PolicyApi api, {VoidCallback? onChat}) async {
   tester.view.physicalSize = const Size(1080, 4000);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   await tester.pumpWidget(
     MaterialApp(
-      home: Scaffold(body: PolicyScreen(api: api)),
+      home: Scaffold(body: PolicyScreen(api: api, onChat: onChat)),
     ),
   );
   await tester.pumpAndSettle();
@@ -68,6 +68,15 @@ String chipOf(WidgetTester tester, int seq) => tester
     .data!;
 
 void main() {
+  testWidgets('Chat with agent opens the chat, and is hidden without a handler', (tester) async {
+    var opened = 0;
+    await pump(tester, FakePolicyApi([policy(next: item(2))], [item(1)]), onChat: () => opened++);
+    await tester.tap(find.byKey(const Key('policy-chat')));
+    expect(opened, 1);
+    await pump(tester, FakePolicyApi([policy(next: item(2))], [item(1)]));
+    expect(find.byKey(const Key('policy-chat')), findsNothing);
+  });
+
   testWidgets('details and chips, no extension card without a reason', (tester) async {
     await pump(tester, FakePolicyApi([policy(next: item(2))], [item(1, status: 'Paid'), item(2), item(3, status: 'Overdue')]));
     expect(find.text('INS-4829'), findsOneWidget);

@@ -2,6 +2,8 @@ import 'package:dart_shared/theme/theme.dart';
 import 'package:flutter/material.dart';
 
 import '../../shared/states.dart';
+import '../chat-attachments/attachment_widgets.dart';
+import '../chat-attachments/attachments.dart';
 import 'chat_api.dart';
 import 'chat_controller.dart';
 import 'chat_models.dart';
@@ -9,8 +11,11 @@ import 'chat_models.dart';
 /// The chat screen body shared by client and agent (T085a, T090a): messages newest at the
 /// bottom, older on scroll up, a reconnecting banner, and a keyboard-safe composer.
 class ChatView extends StatefulWidget {
-  const ChatView({super.key, required this.controller, this.disabledReason});
+  const ChatView({super.key, required this.controller, this.disabledReason, this.attachments});
   final ChatController controller;
+
+  /// Sends and opens files (story B5); null hides Attach.
+  final AttachmentKit? attachments;
 
   /// When set, the composer is disabled and this text explains why.
   final String? disabledReason;
@@ -23,10 +28,13 @@ class _ChatViewState extends State<ChatView> {
   final text = TextEditingController();
   final scroll = ScrollController();
   bool loadingOlder = false;
+  Attacher? attacher;
 
   @override
   void initState() {
     super.initState();
+    final kit = widget.attachments;
+    if (kit != null) attacher = Attacher(kit: kit, chat: widget.controller);
     scroll.addListener(() {
       // The list is reversed, so the top (oldest) is the max extent.
       if (scroll.position.pixels >= scroll.position.maxScrollExtent - 40) _older();
@@ -48,6 +56,7 @@ class _ChatViewState extends State<ChatView> {
   void dispose() {
     text.dispose();
     scroll.dispose();
+    attacher?.dispose();
     super.dispose();
   }
 
@@ -95,7 +104,7 @@ class _ChatViewState extends State<ChatView> {
           if (i == list.length) {
             return Center(child: TextButton(onPressed: _older, child: const Text('Load older messages')));
           }
-          return _Bubble(m: list[i], mine: list[i].senderId == c.me.id);
+          return _Bubble(m: list[i], mine: list[i].senderId == c.me.id, kit: widget.attachments);
         },
       ),
     );
@@ -111,11 +120,15 @@ class _ChatViewState extends State<ChatView> {
   Widget _composer(ChatController c) {
     final length = text.text.trim().length;
     final canSend = length > 0 && length <= bodyMax;
-    return Padding(
+    final a = attacher;
+    return Column(mainAxisSize: MainAxisSize.min, children: [
+      if (a != null) AttachStatus(attacher: a),
+      Padding(
       padding: const EdgeInsets.all(AppSpacing.gutterSm),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.end,
         children: [
+          if (a != null) AttachButton(attacher: a, caption: () => text.text, onSent: text.clear),
           Expanded(
             child: TextField(
               controller: text,
@@ -140,14 +153,16 @@ class _ChatViewState extends State<ChatView> {
           ),
         ],
       ),
-    );
+    ),
+    ]);
   }
 }
 
 class _Bubble extends StatelessWidget {
-  const _Bubble({required this.m, required this.mine});
+  const _Bubble({required this.m, required this.mine, this.kit});
   final ChatMessage m;
   final bool mine;
+  final AttachmentKit? kit;
 
   @override
   Widget build(BuildContext context) {
@@ -166,7 +181,8 @@ class _Bubble extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             if (!mine && m.senderName != null) Text(m.senderName!, style: AppText.labelSm.copyWith(color: AppColors.onSurfaceMuted)),
-            Text(m.body, style: AppText.bodyMd.copyWith(color: mine ? AppColors.onPrimaryContainer : AppColors.onSurface)),
+            if (m.body.isNotEmpty) Text(m.body, style: AppText.bodyMd.copyWith(color: mine ? AppColors.onPrimaryContainer : AppColors.onSurface)),
+            if (m.attachment != null) AttachmentChip(attachment: m.attachment!, mine: mine, kit: kit),
             if (status != null)
               Text(status, style: AppText.labelSm.copyWith(color: m.failed != null ? AppColors.error : AppColors.onSurfaceMuted)),
           ],

@@ -31,8 +31,11 @@ export function AdminView() {
   const [unreadCount, setUnreadCount] = useState(0);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // Save stays off until the real values load, so the placeholders never overwrite them.
+  const [settingsLoaded, setSettingsLoaded] = useState(false);
 
-  useEffect(() => {
+  const loadSettings = () => {
+    setError(null);
     Promise.all([
       api('get', '/settings/claims-processing') as Promise<{ standardProcessingDays: number }>,
       api('get', '/settings/assignment') as Promise<{ defaultMaxClients: number }>,
@@ -42,10 +45,15 @@ export function AdminView() {
         setStandardDays(String(c.standardProcessingDays));
         setMaxClients(String(a.defaultMaxClients));
         setUnreadCount(n.unreadCount);
+        setSettingsLoaded(true);
       })
-      .catch(() => {
-        // Initial settings load may fail if not seeded yet
+      .catch((err: unknown) => {
+        setError(`Could not load the current settings. ${err instanceof ApiError ? err.message : ''}`.trim());
       });
+  };
+
+  useEffect(() => {
+    loadSettings();
     // An Agent must report to an active Manager (auth checkParent).
     (api('get', '/users?role=Manager&status=Active') as Promise<{ items: Manager[] }>)
       .then((r) => {
@@ -105,7 +113,7 @@ export function AdminView() {
           Notifications ({unreadCount})
         </span>
       </div>
-      {error && <ErrorBanner message={error} />}
+      {error && <ErrorBanner message={error} onRetry={settingsLoaded ? undefined : loadSettings} />}
       {notice && (
         <p role="status" className="rounded-sm bg-secondary-container px-gutter-md py-gutter-sm font-body text-body-sm text-on-secondary-container">
           {notice}
@@ -154,7 +162,12 @@ export function AdminView() {
           </label>
         </div>
         <div className="flex flex-wrap gap-gutter-sm">
-          <button type="button" onClick={() => void saveSettings()} className="min-h-[44px] rounded-full bg-primary px-gutter-lg font-label text-label-lg text-on-primary">
+          <button
+            type="button"
+            onClick={() => void saveSettings()}
+            disabled={!settingsLoaded}
+            className="min-h-[44px] rounded-full bg-primary px-gutter-lg font-label text-label-lg text-on-primary disabled:opacity-50"
+          >
             Save settings
           </button>
           <button type="button" onClick={() => void closePeriod()} className="min-h-[44px] rounded-full border border-outline px-gutter-lg font-label text-label-lg">

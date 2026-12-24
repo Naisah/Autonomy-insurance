@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 
 import '../../shared/core_api.dart';
 import '../../shared/states.dart';
+import '../../shared/words.dart';
 
 /// mobile/agent-claims (story D3): agent reviews and decides client claims.
 /// Never displays reward fields or payoutDueDate.
@@ -141,7 +142,7 @@ class _AgentClaimsScreenState extends State<AgentClaimsScreen> {
           Card(
             child: ListTile(
               title: Text('${c.claimNumber} · ${c.clientName}'),
-              subtitle: Text('${c.claimType} · ₱${c.amountRequested} · ${c.status}'),
+              subtitle: Text('${words(c.claimType)} · ₱${c.amountRequested} · ${words(c.status)}'),
               onTap: () => setState(() => _selected = c),
             ),
           ),
@@ -153,7 +154,7 @@ class _AgentClaimsScreenState extends State<AgentClaimsScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('${_selected!.claimNumber} (${_selected!.status})', style: AppText.titleMd),
+                  Text('${_selected!.claimNumber} (${words(_selected!.status)})', style: AppText.titleMd),
                   const SizedBox(height: AppSpacing.gutterXs),
                   Text(_selected!.description, style: AppText.bodyMd),
                   const SizedBox(height: AppSpacing.gutterSm),

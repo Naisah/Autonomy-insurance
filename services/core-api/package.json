@@ -10,6 +10,7 @@
     "db:reset": "prisma migrate reset --force"
   },
   "dependencies": {
+    "@fastify/multipart": "^9.4.0",
     "@prisma/client": "^5.22.0",
     "fastify": "^5.2.0",
     "fastify-plugin": "^5.0.1",

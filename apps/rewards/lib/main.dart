@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:dart_shared/links.dart';
 import 'package:dart_shared/theme/theme.dart';
 import 'package:flutter/material.dart';
 
@@ -13,9 +16,10 @@ void main() {
 }
 
 class AutonomyRewardsApp extends StatefulWidget {
-  const AutonomyRewardsApp({super.key, this.session, this.api});
+  const AutonomyRewardsApp({super.key, this.session, this.api, this.links});
   final RewardsSessionController? session;
   final RewardsApi? api;
+  final Links? links;
 
   @override
   State<AutonomyRewardsApp> createState() => _AutonomyRewardsAppState();
@@ -25,17 +29,78 @@ class _AutonomyRewardsAppState extends State<AutonomyRewardsApp> with WidgetsBin
   int _tab = 0;
   late final RewardsSessionController _session = widget.session ?? RewardsSessionController(HttpRewardsAuthApi());
   late final RewardsApi _api = widget.api ?? HttpRewardsApi(_session);
+  late final Links _links = widget.links ?? ChannelLinks();
+  final _messenger = GlobalKey<ScaffoldMessengerState>();
+  StreamSubscription<Uri>? _linkSub;
+  String? _verifier; // PKCE verifier of the sign-in in progress
+  bool _ssoBusy = false;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _linkSub = _links.links.listen(_onLink);
+    _links.initialLink().then((uri) {
+      if (uri != null) _onLink(uri);
+    });
   }
 
   @override
   void dispose() {
+    _linkSub?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
+  }
+
+  void _say(String text) => _messenger.currentState?.showSnackBar(SnackBar(content: Text(text)));
+
+  /// Step 1 of SSO (spec 03 section 9.1): make a PKCE pair and ask the main app to authorize it.
+  Future<void> _startSso() async {
+    final verifier = generateCodeVerifier();
+    _verifier = verifier;
+    final uri = Uri.parse(mainAuthorize).replace(queryParameters: {
+      'challenge': codeChallengeS256(verifier),
+      'redirect': rewardsCallback,
+    });
+    if (!await _links.open(uri)) {
+      _verifier = null;
+      _say('Open the Autonomy Insurance app and sign in first, or sign in here with your email and password.');
+    }
+  }
+
+  /// Links from the main app: `sso/start` begins sign-in, `sso/callback` brings the code back.
+  Future<void> _onLink(Uri uri) async {
+    if (isLink(uri, rewardsStart)) {
+      if (_session.state != RewardsAuthState.signedIn) await _startSso();
+      return;
+    }
+    if (!isLink(uri, rewardsCallback)) return;
+    final params = uri.queryParameters;
+    if (params['error'] == 'client_only') {
+      _verifier = null;
+      _session.showClientOnly();
+      return;
+    }
+    if (params['error'] != null) {
+      _verifier = null;
+      _say('Sign-in was cancelled.');
+      return;
+    }
+    final code = params['code'];
+    final verifier = _verifier;
+    if (code == null || code.isEmpty || verifier == null || _ssoBusy) {
+      if (!_ssoBusy) _say('That sign-in link has expired. Tap "Sign in with Autonomy Insurance" again.');
+      return;
+    }
+    _ssoBusy = true;
+    try {
+      await _session.completeSso(code: code, codeVerifier: verifier);
+    } catch (_) {
+      _say('Could not sign in with Autonomy Insurance. Please try again.');
+    } finally {
+      _verifier = null;
+      _ssoBusy = false;
+    }
   }
 
   @override
@@ -48,6 +113,7 @@ class _AutonomyRewardsAppState extends State<AutonomyRewardsApp> with WidgetsBin
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
+      scaffoldMessengerKey: _messenger,
       title: 'Autonomy Rewards',
       theme: autonomyTheme(),
       home: ListenableBuilder(
@@ -57,7 +123,7 @@ class _AutonomyRewardsAppState extends State<AutonomyRewardsApp> with WidgetsBin
             case RewardsAuthState.signedOut:
               return RewardsSignInScreen(
                 session: _session,
-                onStartSso: () => _openSsoDialog(context),
+                onStartSso: _startSso,
               );
             case RewardsAuthState.nonClient:
               return ClientOnlyScreen(onBack: _session.signOutLocally);
@@ -87,34 +153,5 @@ class _AutonomyRewardsAppState extends State<AutonomyRewardsApp> with WidgetsBin
         },
       ),
     );
-  }
-
-  Future<void> _openSsoDialog(BuildContext context) async {
-    final codeCtrl = TextEditingController();
-    final verifier = generateCodeVerifier();
-    final challenge = codeChallengeS256(verifier);
-    final code = await showDialog<String>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('SSO Sign-In'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('PKCE Challenge: ${challenge.substring(0, 12)}…', style: AppText.bodySm),
-            const SizedBox(height: AppSpacing.gutterSm),
-            TextField(controller: codeCtrl, decoration: const InputDecoration(labelText: 'SSO authorization code')),
-          ],
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.of(ctx).pop(), child: const Text('Cancel')),
-          FilledButton(onPressed: () => Navigator.of(ctx).pop(codeCtrl.text.trim()), child: const Text('Continue')),
-        ],
-      ),
-    );
-    codeCtrl.dispose();
-    if (code != null && code.isNotEmpty) {
-      await _session.completeSso(code: code, codeVerifier: verifier);
-    }
   }
 }

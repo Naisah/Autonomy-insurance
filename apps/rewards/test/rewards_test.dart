@@ -1,7 +1,11 @@
+import 'dart:async';
+
+import 'package:dart_shared/links.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rewards/features/auth/pkce.dart';
 import 'package:rewards/features/auth/rewards_session.dart';
+import 'package:rewards/features/auth/sign_in_screen.dart';
 import 'package:rewards/features/home/rewards_home_screen.dart';
 import 'package:rewards/features/rewards_api.dart';
 import 'package:rewards/features/status/rewards_status_screen.dart';
@@ -11,20 +15,32 @@ class _FakeAuthApi implements RewardsAuthApi {
   String role = 'Client';
   bool failMe = false;
   bool failRefresh = false;
+  String? lastCode;
+  String? lastVerifier;
+  Object? loginError;
+  int logins = 0;
 
   @override
-  Future<RewardsTokenPair> exchangeSso({required String code, required String codeVerifier}) async => RewardsTokenPair(
-        accessToken: 'acc-1',
-        refreshToken: 'ref-1',
-        user: RewardsUserInfo(id: 'u1', fullName: 'Elena Rostova', role: role),
-      );
+  Future<RewardsTokenPair> exchangeSso({required String code, required String codeVerifier}) async {
+    lastCode = code;
+    lastVerifier = codeVerifier;
+    return RewardsTokenPair(
+      accessToken: 'acc-1',
+      refreshToken: 'ref-1',
+      user: RewardsUserInfo(id: 'u1', fullName: 'Elena Rostova', role: role),
+    );
+  }
 
   @override
-  Future<RewardsTokenPair> login({required String email, required String password}) async => RewardsTokenPair(
-        accessToken: 'acc-1',
-        refreshToken: 'ref-1',
-        user: RewardsUserInfo(id: 'u1', fullName: 'Elena Rostova', role: role),
-      );
+  Future<RewardsTokenPair> login({required String email, required String password}) async {
+    logins++;
+    if (loginError != null) throw loginError!;
+    return RewardsTokenPair(
+      accessToken: 'acc-1',
+      refreshToken: 'ref-1',
+      user: RewardsUserInfo(id: 'u1', fullName: 'Elena Rostova', role: role),
+    );
+  }
 
   @override
   Future<({String accessToken, String refreshToken})> refresh(String refreshToken) async {
@@ -40,6 +56,23 @@ class _FakeAuthApi implements RewardsAuthApi {
 
   @override
   Future<void> logout(String accessToken) async {}
+}
+
+class _FakeLinks implements Links {
+  final opened = <Uri>[];
+  final controller = StreamController<Uri>.broadcast();
+  bool canOpen = true;
+  Uri? initial;
+
+  @override
+  Future<Uri?> initialLink() async => initial;
+  @override
+  Stream<Uri> get links => controller.stream;
+  @override
+  Future<bool> open(Uri uri) async {
+    opened.add(uri);
+    return canOpen;
+  }
 }
 
 class _FakeRewardsApi implements RewardsApi {
@@ -196,5 +229,90 @@ void main() {
     expect(find.text('Bronze'), findsOneWidget);
     expect(find.text('Pending'), findsOneWidget);
     expect(find.textContaining('Reach Silver (200 points)'), findsOneWidget);
+  });
+
+  group('SSO hand-off through the main app (spec 03 section 9.1)', () {
+    testWidgets('sends a PKCE challenge to the main app and signs in with the returned code', (tester) async {
+      final auth = _FakeAuthApi();
+      final links = _FakeLinks();
+      await tester.pumpWidget(AutonomyRewardsApp(session: RewardsSessionController(auth), api: _FakeRewardsApi(), links: links));
+      await tester.tap(find.byKey(const Key('sso-signin')));
+      await tester.pumpAndSettle();
+
+      final sent = links.opened.single;
+      expect(isLink(sent, mainAuthorize), isTrue);
+      expect(sent.queryParameters['redirect'], rewardsCallback);
+      final challenge = sent.queryParameters['challenge']!;
+      expect(challenge.length, 43);
+
+      links.controller.add(Uri.parse('$rewardsCallback?code=code-9'));
+      await tester.pumpAndSettle();
+      expect(auth.lastCode, 'code-9');
+      expect(codeChallengeS256(auth.lastVerifier!), challenge);
+      expect(find.text('0 steps'), findsOneWidget);
+    });
+
+    testWidgets('ignores a callback it did not start, and says when the main app is missing', (tester) async {
+      final auth = _FakeAuthApi();
+      final links = _FakeLinks()..canOpen = false;
+      await tester.pumpWidget(AutonomyRewardsApp(session: RewardsSessionController(auth), api: _FakeRewardsApi(), links: links));
+
+      links.controller.add(Uri.parse('$rewardsCallback?code=stray'));
+      await tester.pumpAndSettle();
+      expect(auth.lastCode, isNull);
+      expect(find.textContaining('expired'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('sso-signin')));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Open the Autonomy Insurance app'), findsOneWidget);
+    });
+
+    testWidgets('a cancel or a staff account in the main app is shown in Rewards', (tester) async {
+      final links = _FakeLinks();
+      await tester.pumpWidget(AutonomyRewardsApp(session: RewardsSessionController(_FakeAuthApi()), api: _FakeRewardsApi(), links: links));
+      await tester.tap(find.byKey(const Key('sso-signin')));
+      await tester.pumpAndSettle();
+      links.controller.add(Uri.parse('$rewardsCallback?error=cancelled'));
+      await tester.pumpAndSettle();
+      expect(find.text('Sign-in was cancelled.'), findsOneWidget);
+
+      links.controller.add(Uri.parse('$rewardsCallback?error=client_only'));
+      await tester.pumpAndSettle();
+      expect(find.text('Client only'), findsOneWidget);
+    });
+
+    testWidgets('Open Autonomy Rewards in the main app starts sign-in', (tester) async {
+      final links = _FakeLinks()..initial = Uri.parse(rewardsStart);
+      await tester.pumpWidget(AutonomyRewardsApp(session: RewardsSessionController(_FakeAuthApi()), api: _FakeRewardsApi(), links: links));
+      await tester.pumpAndSettle();
+      expect(isLink(links.opened.single, mainAuthorize), isTrue);
+    });
+  });
+
+  testWidgets('email sign-in: empty, bad email, wrong password and lockout each say what to do', (tester) async {
+    final auth = _FakeAuthApi();
+    await tester.pumpWidget(MaterialApp(home: RewardsSignInScreen(session: RewardsSessionController(auth))));
+    Future<void> submit(String email, String password) async {
+      await tester.enterText(find.byKey(const Key('rewards-email')), email);
+      await tester.enterText(find.byKey(const Key('rewards-password')), password);
+      await tester.tap(find.byKey(const Key('rewards-login')));
+      await tester.pumpAndSettle();
+    }
+
+    await submit('', '');
+    expect(find.text('Enter your email and password.'), findsOneWidget);
+    await submit('elena@example', 'x');
+    expect(find.text('Enter a valid email address.'), findsOneWidget);
+    expect(auth.logins, 0);
+
+    auth.loginError = const RewardsUnauthorized();
+    await submit('elena.rostova@example.com', 'wrong');
+    expect(find.text('Email or password is incorrect. Check both and try again.'), findsOneWidget);
+
+    auth.loginError = const RewardsBlocked(240);
+    await submit('elena.rostova@example.com', 'wrong');
+    expect(find.text('For your security, sign-in is paused. Try again in 4 minutes.'), findsOneWidget);
   });
 }

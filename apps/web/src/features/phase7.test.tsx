@@ -84,7 +84,21 @@ describe('Phase 7 web features (T067, T070-T073)', () => {
     render(<ClientClaimsView />);
     expect(await screen.findByText(/CLM-1001/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Details' }));
-    expect(screen.getByText(/Payout due date: 2026-12-15/)).toBeInTheDocument();
+    expect(screen.getByText(/Payout due date: Dec 15, 2026/)).toBeInTheDocument();
+    expect(screen.getByText('Describe what happened to submit the claim.')).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Description'), { target: { value: 'Hospital stay' } });
+    expect(screen.queryByText('Describe what happened to submit the claim.')).not.toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Amount requested'), { target: { value: '-50' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Submit claim' }));
+    expect(await screen.findByText('Enter an amount above ₱0.')).toBeInTheDocument();
+  });
+
+  it('a client with no policy is told how to get one instead of seeing a claim form', async () => {
+    responder = (m, u) => (m === 'GET' && (u === '/claims' || u === '/policies') ? { status: 200, body: { items: [] } } : { status: 200, body: {} });
+    render(<ClientClaimsView />);
+    expect(await screen.findByText(/You need a policy before you can file a claim/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Get an estimate' })).toHaveAttribute('href', '/client/estimate');
+    expect(screen.queryByRole('button', { name: 'Submit claim' })).not.toBeInTheDocument();
   });
 
   it('T071: agent claims requires note on Request info and Reject', async () => {

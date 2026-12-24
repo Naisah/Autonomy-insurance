@@ -4,13 +4,17 @@ import 'package:flutter/material.dart';
 import '../../shared/states.dart';
 import '../dashboard/client_home_screen.dart' show DashCard, peso;
 import 'policy_api.dart';
+import '../../shared/words.dart';
 
 /// mobile/client-policy (T087, stories C5, G5, same rules as web T066): details, the schedule
 /// with Upcoming, Paid and Overdue chips and effective due dates, the extension card only when
 /// the server sends a reason, and the demo "Mark as paid".
 class PolicyScreen extends StatefulWidget {
-  const PolicyScreen({super.key, required this.api});
+  const PolicyScreen({super.key, required this.api, this.onChat});
   final PolicyApi api;
+
+  /// "Chat with agent" (spec 06 mobile/client-policy); hidden when null.
+  final VoidCallback? onChat;
 
   @override
   State<PolicyScreen> createState() => _PolicyScreenState();
@@ -130,7 +134,7 @@ class _PolicyScreenState extends State<PolicyScreen> {
               _row('Term', '${p.termYears} years'),
               _row('Monthly premium', peso(p.monthlyPremium)),
               _row('Start date', day(p.startDate)),
-              _row('Status', p.status),
+              _row('Status', words(p.status)),
               _row('Agent', p.agentName ?? 'Not assigned'),
               _row(
                 'Beneficiaries',
@@ -138,6 +142,10 @@ class _PolicyScreenState extends State<PolicyScreen> {
                     ? 'None listed yet'
                     : p.beneficiaries.map((b) => '${b.name} (${b.relationship}, ${b.sharePercent}%)').join(', '),
               ),
+              if (widget.onChat != null && p.agentName != null) ...[
+                const SizedBox(height: AppSpacing.gutterSm),
+                OutlinedButton(key: const Key('policy-chat'), onPressed: widget.onChat, child: const Text('Chat with agent')),
+              ],
             ],
           ),
           DashCard(

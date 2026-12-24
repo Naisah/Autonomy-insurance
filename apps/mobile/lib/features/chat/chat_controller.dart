@@ -134,6 +134,9 @@ class ChatController extends ChangeNotifier {
     return true;
   }
 
+  /// Adds a message stored by another path (a file upload); the socket copy then merges into it.
+  void add(ChatMessage m) => _set(() => items = mergeMessages(items, [m]));
+
   Future<void> loadOlder() async {
     final oldest = items.where((m) => !m.pending).firstOrNull;
     if (oldest == null || !hasMore) return;

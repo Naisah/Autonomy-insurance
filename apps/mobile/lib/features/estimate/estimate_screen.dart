@@ -154,6 +154,8 @@ class _EstimateScreenState extends State<EstimateScreen> {
                 ButtonSegment(value: 30, label: Text('30 yrs')),
               ],
               selected: {term},
+              // The fill shows the choice; a check mark too makes "20 yrs" wrap on a 360dp phone.
+              showSelectedIcon: false,
               onSelectionChanged: editable ? (s) => setState(() => (term = s.first, dirty = true)) : null,
             ),
             const SizedBox(height: AppSpacing.gutterMd),

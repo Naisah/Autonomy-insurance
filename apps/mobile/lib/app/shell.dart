@@ -1,6 +1,7 @@
 import 'package:dart_shared/theme/theme.dart';
 import 'package:flutter/material.dart';
 
+import '../features/biometric/biometric_lock.dart';
 import '../shared/session.dart';
 import '../shared/states.dart';
 import 'routes.dart';
@@ -9,13 +10,15 @@ import 'tabs.dart';
 /// Root of the signed-in app (T081): picks sign-in, the expired state, the web-only state for
 /// Manager and Admin, or the role's tabs.
 class AppShell extends StatelessWidget {
-  const AppShell({super.key, required this.session});
+  const AppShell({super.key, required this.session, this.lock});
   final SessionController session;
+  final BiometricLock? lock;
 
   @override
   Widget build(BuildContext context) {
+    final lock = this.lock;
     return ListenableBuilder(
-      listenable: session,
+      listenable: lock == null ? session : Listenable.merge([session, lock]),
       builder: (context, _) {
         switch (session.status) {
           case SessionStatus.loading:
@@ -36,16 +39,63 @@ class AppShell extends StatelessWidget {
                 ),
               );
             }
-            return RoleTabs(user: user, tabs: tabs, onSignOut: session.signOut, session: session);
+            // The lock covers the whole navigator (LockCover), not only these tabs.
+            return RoleTabs(user: user, tabs: tabs, onSignOut: session.signOut, session: session, lock: lock);
         }
       },
     );
   }
 }
 
-class RoleTabs extends StatefulWidget {
-  const RoleTabs({super.key, required this.user, required this.tabs, required this.onSignOut, required this.session});
+/// Covers everything the navigator shows while the app is locked: the tabs and any page opened
+/// on top of them (a client chat, the policy, the Rewards sign-in). Used as MaterialApp.builder.
+/// The tree keeps one shape, so the pages stay mounted and unlocking returns to the same screen.
+class LockCover extends StatelessWidget {
+  const LockCover({super.key, required this.session, required this.lock, required this.child});
   final SessionController session;
+  final BiometricLock? lock;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final lock = this.lock;
+    if (lock == null) return child;
+    return ListenableBuilder(
+      listenable: Listenable.merge([session, lock]),
+      builder: (context, _) {
+        final locked = lock.locked && session.status == SessionStatus.signedIn;
+        return Stack(children: [
+          ExcludeSemantics(excluding: locked, child: Offstage(offstage: locked, child: TickerMode(enabled: !locked, child: child))),
+          if (locked)
+            BiometricGate(
+              key: const Key('biometric-gate'),
+              checker: _LockChecker(lock),
+              hasValidSession: true,
+              promptOnOpen: true,
+              onUnlocked: lock.unlock,
+              onPasswordFallback: session.signOut,
+              child: const SizedBox.shrink(),
+            ),
+        ]);
+      },
+    );
+  }
+}
+
+/// Runs the check through the lock, so the system prompt does not re-lock the app.
+class _LockChecker implements BiometricChecker {
+  const _LockChecker(this.lock);
+  final BiometricLock lock;
+  @override
+  Future<bool> isSupported() => lock.checker.isSupported();
+  @override
+  Future<bool> authenticate(String reason) => lock.authenticate(reason);
+}
+
+class RoleTabs extends StatefulWidget {
+  const RoleTabs({super.key, required this.user, required this.tabs, required this.onSignOut, required this.session, this.lock});
+  final SessionController session;
+  final BiometricLock? lock;
   final SessionUser user;
   final List<TabSpec> tabs;
   final VoidCallback onSignOut;
@@ -69,7 +119,22 @@ class _RoleTabsState extends State<RoleTabs> {
       appBar: AppBar(
         title: Text(tab.label, style: AppText.titleLg),
         backgroundColor: AppColors.surface,
-        actions: [TextButton(onPressed: widget.onSignOut, child: const Text('Sign out'))],
+        actions: [
+          // Agents have four tabs (spec 06); their Profile (fingerprint unlock, notifications) opens from here.
+          if (widget.user.role == AppRole.agent)
+            IconButton(
+              key: const Key('agent-profile'),
+              tooltip: 'Profile',
+              icon: const Icon(Icons.person_outline),
+              onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
+                builder: (context) => Scaffold(
+                  appBar: AppBar(title: Text('Profile', style: AppText.titleLg), backgroundColor: AppColors.surface),
+                  body: MobileRoutes.agentProfile(context, TabContext(session: widget.session, goTo: _goTo, lock: widget.lock)),
+                ),
+              )),
+            ),
+          TextButton(onPressed: widget.onSignOut, child: const Text('Sign out')),
+        ],
       ),
       body: Column(
         children: [
@@ -84,7 +149,7 @@ class _RoleTabsState extends State<RoleTabs> {
                 style: AppText.bodySm.copyWith(color: AppColors.onSecondaryContainer),
               ),
             ),
-          Expanded(child: MobileRoutes.tab(context, widget.user.role, tab.label, TabContext(session: widget.session, goTo: _goTo))),
+          Expanded(child: MobileRoutes.tab(context, widget.user.role, tab.label, TabContext(session: widget.session, goTo: _goTo, lock: widget.lock))),
         ],
       ),
       bottomNavigationBar: NavigationBar(

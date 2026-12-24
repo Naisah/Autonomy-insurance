@@ -1,3 +1,4 @@
+import 'package:dart_shared/links.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile/features/sso/sso_authorizer.dart';
@@ -50,5 +51,31 @@ void main() {
 
     expect(find.text('Client only'), findsOneWidget);
     expect(find.byKey(const Key('sso-continue')), findsNothing);
+  });
+
+  group('SsoRequest from the Rewards app link', () {
+    final challenge = 'A' * 43;
+
+    test('accepts a valid challenge with the Rewards callback', () {
+      final req = SsoRequest.parse(Uri.parse('$mainAuthorize?challenge=$challenge&redirect=$rewardsCallback'));
+      expect(req?.challenge, challenge);
+      expect(req!.reply({'code': 'c1'}).toString(), '$rewardsCallback?code=c1');
+    });
+
+    test('refuses another redirect, a short challenge, or another link', () {
+      expect(SsoRequest.parse(Uri.parse('$mainAuthorize?challenge=$challenge&redirect=evil://steal')), isNull);
+      expect(SsoRequest.parse(Uri.parse('$mainAuthorize?challenge=short&redirect=$rewardsCallback')), isNull);
+      expect(SsoRequest.parse(Uri.parse('autonomy://other?challenge=$challenge&redirect=$rewardsCallback')), isNull);
+    });
+  });
+
+  testWidgets('a staff account can send the client-only answer back', (tester) async {
+    var told = false;
+    const agent = SessionUser(id: 'a1', fullName: 'Maya Santos', role: AppRole.agent);
+    await tester.pumpWidget(MaterialApp(
+      home: SsoConfirmScreen(user: agent, codeChallenge: 'x', api: _FakeSsoApi(), onAuthorized: (_) {}, onClientOnly: () => told = true),
+    ));
+    await tester.tap(find.text('Back to Rewards'));
+    expect(told, isTrue);
   });
 }

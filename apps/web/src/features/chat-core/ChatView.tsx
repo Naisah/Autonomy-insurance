@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { ErrorBanner } from '../../shared/ui/ErrorBanner';
 import { Skeleton } from '../../shared/ui/Skeleton';
+import { AttachButton } from '../chat-attachments/AttachButton';
+import { AttachmentChip } from '../chat-attachments/AttachmentChip';
 import { BODY_MAX, useChat, type ChatItem, type ChatOptions } from './useChat';
 
 // Message list and composer for one conversation (T063; reused by the agent desk T068).
@@ -15,7 +17,8 @@ function Bubble({ m, mine }: { m: ChatItem; mine: boolean }) {
     <li className={`flex ${mine ? 'justify-end' : 'justify-start'}`} data-testid="message">
       <div className={`max-w-[75%] rounded px-gutter-md py-gutter-sm ${mine ? 'bg-primary text-on-primary' : 'bg-surface-card text-on-surface-strong'}`}>
         {!mine && m.sender && <p className="font-label text-label-sm opacity-80">{m.sender.fullName}</p>}
-        <p className="whitespace-pre-wrap break-words font-body text-body-md">{m.body}</p>
+        {m.body && <p className="whitespace-pre-wrap break-words font-body text-body-md">{m.body}</p>}
+        {m.attachment && <AttachmentChip attachment={m.attachment} mine={mine} />}
         <p className="mt-gutter-xs text-right font-label text-label-sm opacity-80">
           {m.failed ? m.failed : m.pending ? 'Sending…' : time(m.createdAt)}
         </p>
@@ -28,9 +31,11 @@ export interface ChatViewProps extends ChatOptions {
   /** When set, the composer is disabled and shows this text (for example the waiting state). */
   disabledReason?: string | null;
   title?: string;
+  /** Shows the Attach button (client and assigned agent only, story B5). */
+  attachments?: boolean;
 }
 
-export function ChatView({ conversationId, me, disabledReason, title }: ChatViewProps) {
+export function ChatView({ conversationId, me, disabledReason, title, attachments }: ChatViewProps) {
   const chat = useChat({ conversationId, me });
   const [draft, setDraft] = useState('');
   const listRef = useRef<HTMLUListElement>(null);
@@ -95,7 +100,7 @@ export function ChatView({ conversationId, me, disabledReason, title }: ChatView
       </ul>
       <form onSubmit={submit} className="border-t border-outline p-gutter-sm">
         {blocked && <p className="px-gutter-sm pb-gutter-xs font-body text-body-sm text-on-surface-muted">{blocked}</p>}
-        <div className="flex items-end gap-gutter-sm">
+        <div className="flex flex-wrap items-end gap-gutter-sm">
           <label htmlFor="chat-input" className="sr-only">
             Message
           </label>
@@ -109,6 +114,17 @@ export function ChatView({ conversationId, me, disabledReason, title }: ChatView
             placeholder={blocked ? '' : 'Write a message'}
             className="flex-1 resize-none rounded-sm border border-outline bg-surface-card px-gutter-sm py-gutter-xs font-body text-body-md disabled:opacity-60"
           />
+          {attachments && conversationId && (
+            <AttachButton
+              conversationId={conversationId}
+              disabled={!!blocked}
+              caption={() => draft}
+              onSent={(m) => {
+                chat.add(m);
+                setDraft('');
+              }}
+            />
+          )}
           <button type="submit" disabled={!canSend} className="min-h-[44px] rounded-full bg-primary px-gutter-md font-label text-label-lg text-on-primary disabled:opacity-50">
             Send
           </button>
