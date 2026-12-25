@@ -144,4 +144,19 @@ describe('rewards-api step days (G2 weekly bars)', () => {
     const bad = await app.inject({ method: 'GET', url: '/rewards/steps?from=2026-12-22&to=2026-12-20', headers: { authorization: `Bearer ${tok}` } });
     expect(bad.statusCode).toBe(400);
   });
+
+  // Contract and spec 04: 0 to 100,000 steps a day. The route allowed 200,000, which the
+  // database check then refused with a 500.
+  it('PUT /rewards/steps refuses more than 100,000 steps', async () => {
+    const app = Fastify();
+    app.setErrorHandler((err: Error, req, reply) => {
+      if (err instanceof AppError) return reply.code(err.statusCode).send(errorBody(err.code, err.message, req.id));
+      if (err.name === 'ZodError') return reply.code(400).send(errorBody('VALIDATION', 'Invalid input', req.id));
+      return reply.code(500).send(errorBody('INTERNAL', err.message, req.id));
+    });
+    await app.register(rewardsApiRoutes({ fetch: fakeFetch }));
+    const tok = signJwt({ sub: 'u1', aud: 'rewards-api', role: 'Client', sid: 's1' });
+    const res = await app.inject({ method: 'PUT', url: '/rewards/steps', headers: { authorization: `Bearer ${tok}` }, payload: { steps: 100_001, source: 'Sensor' } });
+    expect(res.statusCode).toBe(400);
+  });
 });

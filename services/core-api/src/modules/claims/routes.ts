@@ -29,7 +29,7 @@ const DocBody = z.object({
   fileSizeBytes: z.number().int().min(1).max(5_242_880),
   mimeType: z.enum(['image/jpeg', 'image/png', 'application/pdf']),
 });
-const ReplyBody = z.object({ note: z.string().trim().min(1).max(2000) });
+const ReplyBody = z.object({ note: z.string().trim().min(1).max(1000) }); // contract: 1 to 1000
 
 export function claimsRoutes(authOptions: AuthPluginOptions = {}): FastifyPluginAsync {
   return async (app) => {

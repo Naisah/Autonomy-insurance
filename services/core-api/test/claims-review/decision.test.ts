@@ -119,4 +119,19 @@ describe.skipIf(!up)('agent claim decisions (Postgres)', () => {
     // A repeated submit keeps its number.
     expect((await call(people.elena, 'POST', `/claims/${ids[0]}/submit`)).json().claimNumber).toBe(many[0]!.json().claimNumber);
   });
+
+  // Guards an approval of 0.001 being stored as 0.00 (the column keeps 2 decimals), and the
+  // contract's 1000-character limit on decision and reply notes (the code allowed 2000).
+  it('refuses fractions of a centavo and notes over 1000 characters', async () => {
+    const id = await submittedClaim();
+    const tiny = await call(people.agentA, 'POST', `/agent/claims/${id}/decision`, { action: 'Approve', amountApproved: 0.001 });
+    expect(tiny.statusCode).toBe(400);
+    const long = await call(people.agentA, 'POST', `/agent/claims/${id}/decision`, { action: 'RequestInfo', note: 'x'.repeat(1001) });
+    expect(long.statusCode).toBe(400);
+    expect((await prisma.claim.findUniqueOrThrow({ where: { id } })).status).toBe('Submitted');
+
+    expect((await call(people.agentA, 'POST', `/agent/claims/${id}/decision`, { action: 'RequestInfo', note: 'x'.repeat(1000) })).statusCode).toBe(200);
+    expect((await call(people.elena, 'POST', `/claims/${id}/reply`, { note: 'y'.repeat(1001) })).statusCode).toBe(400);
+    expect((await call(people.elena, 'POST', `/claims/${id}/reply`, { note: 'y'.repeat(1000) })).statusCode).toBe(200);
+  });
 });

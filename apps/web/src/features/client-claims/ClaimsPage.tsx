@@ -214,6 +214,7 @@ export function ClientClaimsView() {
             <div className="flex gap-gutter-sm pt-gutter-sm">
               <input
                 aria-label="Reply note"
+                maxLength={1000}
                 value={replyNote}
                 onChange={(e) => setReplyNote(e.target.value)}
                 placeholder="Add requested information…"
