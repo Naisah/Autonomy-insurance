@@ -25,9 +25,12 @@ export type ApiBody<P extends ApiPath, M extends Method> = JsonBody<Op<P, M>>;
 export type Service = 'auth' | 'core';
 
 const env = (import.meta as unknown as { env?: Record<string, string | undefined> }).env ?? {};
+// A trailing slash is dropped, so VITE_AUTH_URL=/ means "this site": hosted, the web host
+// forwards auth's paths to it so the refresh cookie stays first-party (vite.config.ts).
+const baseUrl = (v: string | undefined, fallback: string) => (v ? v.replace(/\/+$/, '') : fallback);
 export const BASE_URL: Record<Service, string> = {
-  auth: env.VITE_AUTH_URL ?? 'http://localhost:4001',
-  core: env.VITE_CORE_URL ?? 'http://localhost:4002',
+  auth: baseUrl(env.VITE_AUTH_URL, 'http://localhost:4001'),
+  core: baseUrl(env.VITE_CORE_URL, 'http://localhost:4002'),
 };
 
 // Which service answers a path (contract x-servers). Everything not listed is core-api.

@@ -1,0 +1,147 @@
+# Render blueprint for the hosted demo (docs/hosting-guide.md). It holds setting names only:
+# every secret is `sync: false`, so Render asks for the value when the blueprint is applied,
+# and no value is ever kept in git. The databases (Neon) and file storage (Supabase) are made
+# outside Render. Replace each <...> after the services exist.
+services:
+  - type: web
+    name: autonomy-auth
+    runtime: node
+    region: singapore
+    plan: free
+    buildCommand: npm ci && cd services/auth && npx prisma generate && npm run build
+    # `npm start` applies pending migrations (prisma migrate deploy), then starts the server.
+    startCommand: cd services/auth && npm start
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: NODE_ENV
+        value: production
+      - key: TRUST_PROXY
+        value: "true"
+      - key: DATABASE_URL
+        sync: false
+      - key: AUTH_JWT_PRIVATE_KEY
+        sync: false
+      - key: AUTH_ISSUER
+        value: autonomy-auth
+      - key: CORS_ORIGIN
+        value: https://<autonomy-web>.onrender.com
+      - key: CORE_API_URL
+        value: https://<autonomy-core-api>.onrender.com
+
+  - type: web
+    name: autonomy-core-api
+    runtime: node
+    region: singapore
+    plan: free
+    buildCommand: npm ci && cd services/core-api && npx prisma generate && npm run build
+    startCommand: cd services/core-api && npm start
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: NODE_ENV
+        value: production
+      - key: TRUST_PROXY
+        value: "true"
+      - key: DATABASE_URL
+        sync: false
+      - key: AUTH_JWKS_URL
+        value: https://<autonomy-auth>.onrender.com/.well-known/jwks.json
+      - key: AUTH_BASE_URL
+        value: https://<autonomy-auth>.onrender.com
+      - key: JWT_ISSUER
+        value: autonomy-auth
+      - key: JWT_AUDIENCE
+        value: core-api
+      - key: CORS_ORIGIN
+        value: https://<autonomy-web>.onrender.com
+      - key: SERVICE_CLIENT_ID
+        value: core-api
+      - key: SERVICE_CLIENT_SECRET
+        sync: false
+      - key: REWARDS_API_URL
+        value: https://<autonomy-rewards-api>.onrender.com
+      - key: STORAGE_DRIVER
+        value: supabase
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_SERVICE_KEY
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: DEMO_MODE
+        value: "true"
+
+  - type: web
+    name: autonomy-rewards-api
+    runtime: node
+    region: singapore
+    plan: free
+    buildCommand: npm ci && cd services/rewards-api && npx prisma generate && npm run build
+    startCommand: cd services/rewards-api && npm start
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: NODE_ENV
+        value: production
+      - key: TRUST_PROXY
+        value: "true"
+      - key: DATABASE_URL
+        sync: false
+      - key: AUTH_JWKS_URL
+        value: https://<autonomy-auth>.onrender.com/.well-known/jwks.json
+      - key: AUTH_URL
+        value: https://<autonomy-auth>.onrender.com
+      - key: JWT_ISSUER
+        value: autonomy-auth
+      - key: JWT_AUDIENCE
+        value: rewards-api
+      - key: CORS_ORIGIN
+        value: https://<autonomy-web>.onrender.com
+      - key: CORE_API_URL
+        value: https://<autonomy-core-api>.onrender.com
+      - key: SERVICE_CLIENT_ID
+        value: rewards-api
+      - key: SERVICE_CLIENT_SECRET
+        sync: false
+      - key: DEMO_MODE
+        value: "true"
+
+  # The web app: static files, free, no sleep. auth's paths are rewritten to the auth service so
+  # its refresh cookie belongs to this site; without that, browsers drop the cookie and every
+  # reload signs the person out. The app is built with VITE_AUTH_URL=/ for the same reason.
+  - type: web
+    name: autonomy-web
+    runtime: static
+    buildCommand: npm ci && npm run build -w apps/web
+    staticPublishPath: apps/web/dist
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: VITE_AUTH_URL
+        value: /
+      - key: VITE_CORE_URL
+        value: https://<autonomy-core-api>.onrender.com
+    routes:
+      - type: rewrite
+        source: /auth/*
+        destination: https://<autonomy-auth>.onrender.com/auth/*
+      - type: rewrite
+        source: /users
+        destination: https://<autonomy-auth>.onrender.com/users
+      - type: rewrite
+        source: /users/*
+        destination: https://<autonomy-auth>.onrender.com/users/*
+      - type: rewrite
+        source: /me/availability
+        destination: https://<autonomy-auth>.onrender.com/me/availability
+      - type: rewrite
+        source: /sso/*
+        destination: https://<autonomy-auth>.onrender.com/sso/*
+      # Every other path is the single-page app.
+      - type: rewrite
+        source: /*
+        destination: /index.html

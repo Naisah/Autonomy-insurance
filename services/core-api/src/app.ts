@@ -36,6 +36,9 @@ async function loadModules(app: FastifyInstance, dir: string) {
 
 export async function buildApp(opts: BuildOptions = {}): Promise<FastifyInstance> {
   const app = Fastify({
+    // Behind a host's proxy every request comes from the proxy's address, so the per-address
+    // limits would count all visitors together. TRUST_PROXY=true reads X-Forwarded-For instead.
+    trustProxy: process.env.TRUST_PROXY === 'true',
     logger: opts.logger ? { redact: ['req.headers.authorization', 'req.headers.cookie'] } : false,
     genReqId: (req) => {
       const h = req.headers['x-request-id'];

@@ -1,5 +1,7 @@
 # Deployment plan: free hosting for the live demo
 
+> Update Dec 25, 2026: [hosting-guide.md](hosting-guide.md) has the current steps and prices. The web app now goes on a Render static site instead of Cloudflare Pages, because Render's rewrites can forward auth's paths without a Pages Function. `render.yaml` is in the repo.
+
 Status: Approved Nov 26, 2026 (team lead asked for a hosted live demo on free tiers; Atlas chose the hosts). Decisions H1 to H10 in docs/decisions.md. Tasks: T115 (staging after Phase 2), T116 (demo deploy, Phase 8), T117 (signed APKs, Phase 8).
 
 Free tiers change often. The limits below were checked on Nov 26, 2026; T115 and T116 re-check them on each host's own pricing page before relying on them, and record any change here.
