@@ -22,3 +22,10 @@ Ran a scripted sweep over every navigation page for the four roles, at 1280 px a
 - Fixed: a base rule in `apps/web/src/app/styles.css` gives every control a 44 px minimum height, and the filter chips on Agent Chats, Manager Escalations and Manager Reports went from 36 px to 44 px. The sweep now reports no control under 44 px on any page at either width.
 - No control lacked an accessible name, and every field has a label.
 - Not rechecked here: the Flutter screens (unchanged since the first pass) and colour contrast, which still uses only the Stitch tokens.
+
+## Recheck, Dec 25, 2026 (Flutter screens)
+Added Flutter accessibility guideline tests: `apps/mobile/test/a11y_guidelines_test.dart` (sign-in, register, client Home, Estimate) and a test in `apps/rewards/test/rewards_test.dart` (sign-in, Home, Status). Each screen is checked for 48 dp Android tap targets, labelled tap targets and text contrast, at normal and 130% system text.
+- Found: three rows overflowed with large text (main app register "Already have an account? Sign in", Rewards "or use email and password", Rewards Status level next to the sync chip).
+- Fixed: each now wraps or shrinks instead. Tap targets, labels and contrast passed on every screen checked.
+- Not covered by the tests: chat, claims, policy and agent screens (checked by hand on the emulator in this pass, no issues seen).
+

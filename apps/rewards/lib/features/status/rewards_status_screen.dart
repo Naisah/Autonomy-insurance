@@ -113,7 +113,11 @@ class _RewardsStatusScreenState extends State<RewardsStatusScreen> {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Text(status, key: const Key('status-level'), style: AppText.headlineLg.copyWith(color: AppColors.primary)),
+                      // Flexible: "Platinum" in large system text left no room for the chip.
+                      Flexible(
+                        child: Text(status, key: const Key('status-level'), style: AppText.headlineLg.copyWith(color: AppColors.primary)),
+                      ),
+                      const SizedBox(width: AppSpacing.gutterSm),
                       Chip(
                         key: const Key('sync-chip'),
                         backgroundColor: _syncColor(syncStatus),

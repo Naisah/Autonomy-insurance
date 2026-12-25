@@ -85,8 +85,10 @@ class _RegisterScreenState extends State<RegisterScreen> {
         ),
         const SizedBox(height: AppSpacing.gutterSm),
         PrimaryButton(label: 'Create account', busy: busy, onPressed: submit),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.center,
+        // Wrap, not Row: with large system text the two pieces no longer fit on one line.
+        Wrap(
+          alignment: WrapAlignment.center,
+          crossAxisAlignment: WrapCrossAlignment.center,
           children: [
             Text('Already have an account?', style: AppText.bodyMd),
             TextButton(onPressed: () => Navigator.of(context).maybePop(), child: const Text('Sign in')),
