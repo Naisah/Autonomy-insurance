@@ -78,6 +78,17 @@ describe.skipIf(!up)('client claim filing rules (Postgres)', () => {
     expect(await prisma.claim.count()).toBe(1);
   });
 
+  // The contract's Money type is a string ("1234.56"); the apps send numbers. Both are taken.
+  it('takes the amount as a contract Money string as well as a number', async () => {
+    const res = await file({ eventDate: '2026-07-01', amountRequested: '1234.56' as unknown as number });
+    expect(res.statusCode).toBe(201);
+    expect(res.json().amountRequested).toBe('1234.56');
+    for (const bad of ['12,000', 'abc', '-5', '1.234']) {
+      const r = await file({ eventDate: '2026-07-01', amountRequested: bad as unknown as number });
+      expect(r.statusCode, bad).toBe(400);
+    }
+  });
+
   // Guards the race where an agent's Approve and Reject sent at once both succeeded: the claim
   // ended Approved with "Rejected" in its history, and repeats wrote duplicate history lines.
   it('one decision wins when several arrive at once; the others are told the claim changed', async () => {

@@ -1,6 +1,7 @@
 import type { FastifyPluginAsync } from 'fastify';
 import { z } from 'zod';
 import { allowRoles } from '../../access/can.js';
+import { moneyInput } from '../../zod-messages.js';
 import authPlugin, { type AuthPluginOptions } from '../../plugins/auth/index.js';
 import {
   addClaimDocument,
@@ -19,7 +20,7 @@ const CreateBody = z.object({
   policyId: z.string().uuid(),
   claimType: z.enum(['Death', 'CriticalIllness', 'Disability']),
   eventDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-  amountRequested: z.number().positive(),
+  amountRequested: moneyInput,
   description: z.string().trim().min(1).max(2000),
 });
 const UpdateBody = CreateBody.omit({ policyId: true }).partial();

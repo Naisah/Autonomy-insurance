@@ -32,3 +32,11 @@ export const plainMessages: ZodErrorMap = (issue, ctx) => {
 };
 
 z.setErrorMap(plainMessages);
+
+// Money in a request body. The contract's Money type is a string with two decimals ("45000.00"),
+// while the web and phone send plain numbers (45000). Both are taken, so a client that follows the
+// contract is not refused with "Enter a number". Anything else is refused as before.
+export const moneyInput = z.preprocess(
+  (v) => (typeof v === 'string' && /^\d+(\.\d{1,2})?$/.test(v.trim()) ? Number(v.trim()) : v),
+  z.number({ invalid_type_error: 'Enter an amount in pesos, like 1500 or 1500.50' }).positive(),
+);

@@ -64,6 +64,14 @@ describe.skipIf(!up)('agent claim decisions (Postgres)', () => {
     await resetChat(prisma);
   });
 
+  it('approve takes the amount as a contract Money string ("40000.00")', async () => {
+    const id = await submittedClaim();
+    await call(people.agentA, 'POST', `/agent/claims/${id}/decision`, { action: 'StartReview' });
+    const res = await call(people.agentA, 'POST', `/agent/claims/${id}/decision`, { action: 'Approve', amountApproved: '40000.00' });
+    expect(res.statusCode).toBe(200);
+    expect(res.json().amountApproved).toBe('40000.00');
+  });
+
   it('approve sets the payout date for the client only, and records when it was decided', async () => {
     const id = await submittedClaim();
     expect((await call(people.agentA, 'POST', `/agent/claims/${id}/decision`, { action: 'StartReview' })).statusCode).toBe(200);
