@@ -7,6 +7,12 @@
   outline-offset: 2px;
 }
 
+/* Page headings get focus after a page change (RouteView) so screen readers read the new page.
+   They are not controls, so no focus ring. */
+h1[tabindex='-1']:focus {
+  outline: none;
+}
+
 body {
   @apply bg-surface font-body text-on-surface;
 }
