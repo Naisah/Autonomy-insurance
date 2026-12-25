@@ -99,7 +99,10 @@ export function ChatView({ conversationId, me, disabledReason, title, attachment
           </li>
         )}
         {chat.loading && <Skeleton lines={4} />}
-        {!chat.loading && !chat.revoked && chat.items.length === 0 && <li className="text-center font-body text-body-sm text-on-surface-muted">No messages yet. Say hello.</li>}
+        {!chat.loading && !chat.revoked && chat.items.length === 0 && (
+          // "Say hello" only when they can: a waiting client's composer is off.
+          <li className="text-center font-body text-body-sm text-on-surface-muted">{blocked ? 'No messages yet.' : 'No messages yet. Say hello.'}</li>
+        )}
         {chat.items.map((m) => (
           <Bubble key={m.clientMessageId ? `${m.sender?.id}:${m.clientMessageId}` : m.id} m={m} mine={m.sender?.id === me.id} />
         ))}

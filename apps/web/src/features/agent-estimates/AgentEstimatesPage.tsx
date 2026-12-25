@@ -180,7 +180,7 @@ export default function AgentEstimatesPage() {
                   >
                     <span>{e.client.fullName}</span>
                     <span>
-                      {peso(e.coverageAmount)}, {e.termYears} yrs, {peso(e.monthlyPremium)}/mo
+                      {peso(e.coverageAmount)} for {e.termYears} years, {peso(e.monthlyPremium)} a month
                     </span>
                   </button>
                 </li>

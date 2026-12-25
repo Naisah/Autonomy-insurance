@@ -17,7 +17,7 @@ export type Conversation = components['schemas']['ConversationSummary'];
 
 const when = (iso: string) => {
   const d = new Date(iso);
-  return d.toDateString() === new Date().toDateString() ? d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : d.toLocaleDateString();
+  return d.toDateString() === new Date().toDateString() ? d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : d.toLocaleDateString([], { month: 'short', day: 'numeric' });
 };
 
 function Stat({ label, value, note }: { label: string; value: number; note: string }) {

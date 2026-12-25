@@ -108,5 +108,6 @@ describe('client policy page', () => {
     policies = [];
     render(<PolicyPage />);
     expect(await screen.findByText(/You don't have a policy yet/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Get an estimate' })).toHaveAttribute('href', '/client/estimate');
   });
 });

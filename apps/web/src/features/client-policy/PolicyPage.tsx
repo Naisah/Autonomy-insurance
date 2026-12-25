@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import type { components } from '../../../../../packages/contracts/generated/ts/api';
 import { api, ApiError } from '../../shared/api/client';
 import { ErrorBanner } from '../../shared/ui/ErrorBanner';
+import { Link } from '../../shared/ui/Link';
 import { Skeleton } from '../../shared/ui/Skeleton';
 import { useToast } from '../../shared/ui/Toast';
 import { words } from '../../shared/ui/words';
@@ -170,9 +171,17 @@ export default function PolicyPage() {
       {error && <ErrorBanner message={error} onRetry={() => void load()} />}
       {!policies && !error && <Skeleton lines={6} />}
       {policies && policies.length === 0 && (
-        <p className="font-body text-body-md text-on-surface-muted">
-          You don't have a policy yet. Once your agent approves an estimate, it shows here.
-        </p>
+        <div className="space-y-gutter-sm">
+          <p className="font-body text-body-md text-on-surface-muted">
+            You don't have a policy yet. Once your agent approves an estimate, it shows here.
+          </p>
+          <Link
+            href="/client/estimate"
+            className="inline-flex min-h-[44px] items-center rounded-full bg-primary px-gutter-lg font-label text-label-lg text-on-primary"
+          >
+            Get an estimate
+          </Link>
+        </div>
       )}
       {policies && policies.length > 1 && (
         <div className="flex flex-wrap gap-gutter-xs" role="tablist" aria-label="Your policies">

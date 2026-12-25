@@ -93,7 +93,12 @@ class _ChatViewState extends State<ChatView> {
     if (c.error != null && c.items.isEmpty) {
       return StateView(title: 'Something went wrong', message: c.error!, actionLabel: 'Try again', onAction: c.retry);
     }
-    if (c.items.isEmpty) return const StateView(title: 'No messages yet', message: 'Say hello to start the conversation.');
+    // "Say hello" only when they can: a waiting client's composer is off and says why.
+    if (c.items.isEmpty) {
+      return widget.disabledReason != null
+          ? const StateView(title: 'No messages yet', message: 'Your messages will show here.')
+          : const StateView(title: 'No messages yet', message: 'Say hello to start the conversation.');
+    }
     final list = c.items.reversed.toList();
     return Semantics(
       label: 'Messages',

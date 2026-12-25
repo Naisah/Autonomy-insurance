@@ -4,6 +4,8 @@ import { ErrorBanner } from '../../shared/ui/ErrorBanner';
 import { Skeleton } from '../../shared/ui/Skeleton';
 import { words } from '../../shared/ui/words';
 
+const peso = (v: string | number | null | undefined) => `₱${Number(v ?? 0).toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
 // web/agent-claims (T071, story D3): agent claim review. Zero reward fields or payout dates.
 
 export interface AgentClaimItem {
@@ -93,7 +95,7 @@ export function AgentClaimsView() {
                   {c.claimNumber} · {c.client.fullName}
                 </p>
                 <p className="font-body text-body-sm text-on-surface-muted">
-                  {words(c.claimType)} · ₱{Number(c.amountRequested).toLocaleString()} · {words(c.status)}
+                  {words(c.claimType)} · {peso(c.amountRequested)} · {words(c.status)}
                 </p>
               </div>
               <button
@@ -121,7 +123,7 @@ export function AgentClaimsView() {
           {selected.amountApproved && selected.decidedAt && (
             // Spec 02 D3: approved amount, approval date and status; never a payout date.
             <p className="font-body text-body-sm text-on-surface-strong">
-              Approved ₱{Number(selected.amountApproved).toLocaleString('en-PH', { minimumFractionDigits: 2 })} on{' '}
+              Approved {peso(selected.amountApproved)} on{' '}
               {new Date(selected.decidedAt).toLocaleDateString('en-PH', { year: 'numeric', month: 'short', day: 'numeric', timeZone: 'Asia/Manila' })}
             </p>
           )}
