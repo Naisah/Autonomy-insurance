@@ -162,12 +162,23 @@ export function useChat({ conversationId, me }: ChatOptions) {
   /** Adds a message stored by another path (a file upload); the socket copy then merges into it. */
   const add = useCallback((m: Message) => setItems((cur) => merge(cur, [m])), []);
 
+  // One page at a time: scrolling near the top fires many scroll events, and each one asked for the
+  // same page. A failed page was an unhandled rejection; it now shows the error banner.
+  const loadingOlder = useRef(false);
   const loadOlder = useCallback(async () => {
     const oldest = items.find((m) => !m.pending);
-    if (!conversationId || !oldest || !hasMore) return;
-    const page = (await api('get', `/conversations/${conversationId}/messages?limit=${PAGE}&before=${oldest.id}`)) as { items: Message[]; hasMore: boolean };
-    setItems((cur) => merge(cur, page.items));
-    setHasMore(page.hasMore);
+    if (!conversationId || !oldest || !hasMore || loadingOlder.current) return;
+    loadingOlder.current = true;
+    try {
+      const page = (await api('get', `/conversations/${conversationId}/messages?limit=${PAGE}&before=${oldest.id}`)) as { items: Message[]; hasMore: boolean };
+      setItems((cur) => merge(cur, page.items));
+      setHasMore(page.hasMore);
+      setError(null);
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : "We couldn't load older messages. Try again.");
+    } finally {
+      loadingOlder.current = false;
+    }
   }, [conversationId, hasMore, items]);
 
   // Mark read up to the newest stored message from the other side.

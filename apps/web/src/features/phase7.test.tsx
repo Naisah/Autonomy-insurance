@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SessionProvider } from '../shared/session/SessionContext';
 import { AdminView, makeTemporaryPassword } from './admin/AdminPage';
@@ -144,6 +144,39 @@ describe('Phase 7 web features (T067, T070-T073)', () => {
     fireEvent.click(await screen.findByRole('button', { name: /^Review \S/ }));
     fireEvent.click(screen.getByRole('button', { name: 'Reject' }));
     expect(await screen.findByText(/note is required/i)).toBeInTheDocument();
+  });
+
+  // Guards the open claim staying as it was after a refused decision: the agent kept seeing the old
+  // status and buttons for a claim someone else had already decided.
+  it('a refused decision shows the reason and where the claim is now', async () => {
+    let status = 'UnderReview';
+    const claim = () => ({
+      id: 'c1',
+      claimNumber: 'CLM-1001',
+      client: { id: 'u1', fullName: 'Elena Rostova' },
+      policyNumber: 'POL-1001',
+      claimType: 'Disability',
+      eventDate: '2026-12-01',
+      amountRequested: '10000.00',
+      amountApproved: null,
+      description: 'Hospitalization',
+      status,
+      documents: [],
+      timeline: [],
+    });
+    responder = (m, u) => {
+      if (m === 'GET' && u === '/agent/claims') return { status: 200, body: { items: [claim()] } };
+      if (m === 'POST' && u === '/agent/claims/c1/decision') {
+        status = 'Rejected';
+        return { status: 409, body: { error: { code: 'INVALID_STATE', message: 'This claim changed while you were working on it. Reload to see where it is now.' } } };
+      }
+      return { status: 200, body: {} };
+    };
+    render(<AgentClaimsView />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Review CLM-1001' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Approve' }));
+    expect(await screen.findByText(/This claim changed while you were working on it/)).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Approve' })).toBeNull());
   });
 
   it('an approved claim shows the agent the approved amount, approval date and status, and no payout date', async () => {

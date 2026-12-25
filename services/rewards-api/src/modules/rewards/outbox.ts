@@ -2,6 +2,10 @@ import type { PrismaClient } from '@prisma/client';
 
 // Outbox delivery worker (T053, stories G4, G5): posts monthly reward results to core-api.
 // 4xx (except 429) is not retried; 5xx/network errors retry with exponential backoff.
+// Spec 03: "rewards-api cannot reach core-api: outbox retries; the app shows sync pending". So a
+// 5xx or network error never makes a row Failed: it keeps retrying, at least every 32 seconds once
+// the backoff is at its longest. Only a refusal (4xx) is Failed. Before, five tries in about a
+// minute ended it, and a result whose points did not change afterwards was never sent again.
 
 export const MAX_OUTBOX_ATTEMPTS = 5;
 
@@ -13,6 +17,9 @@ export function syncStatusOf(outbox: { deliveredAt: Date | null; attempts: numbe
   if (outbox.attempts >= MAX_OUTBOX_ATTEMPTS && outbox.lastError) return 'Failed';
   return 'Pending';
 }
+
+/** Attempts after a 5xx or network error: one below the Failed mark, so the row stays Pending. */
+const retryAttempts = (attempts: number) => Math.min(attempts + 1, MAX_OUTBOX_ATTEMPTS - 1);
 
 export function backoffMs(attempts: number): number {
   return Math.min(300_000, 1000 * 2 ** Math.max(0, attempts));
@@ -78,23 +85,21 @@ export async function deliverPendingOutbox(p: PrismaClient, deps: OutboxDeps = {
           data: { attempts: MAX_OUTBOX_ATTEMPTS, lastError: `HTTP ${res.status}` },
         });
       } else {
-        const nextAttempts = row.attempts + 1;
         await p.outbox.update({
           where: { id: row.id },
           data: {
-            attempts: nextAttempts,
-            nextAttemptAt: new Date(now.getTime() + backoffMs(nextAttempts)),
+            attempts: retryAttempts(row.attempts),
+            nextAttemptAt: new Date(now.getTime() + backoffMs(row.attempts + 1)),
             lastError: `HTTP ${res.status}`,
           },
         });
       }
     } catch (err) {
-      const nextAttempts = row.attempts + 1;
       await p.outbox.update({
         where: { id: row.id },
         data: {
-          attempts: nextAttempts,
-          nextAttemptAt: new Date(now.getTime() + backoffMs(nextAttempts)),
+          attempts: retryAttempts(row.attempts),
+          nextAttemptAt: new Date(now.getTime() + backoffMs(row.attempts + 1)),
           lastError: err instanceof Error ? err.message : 'Network error',
         },
       });

@@ -19,6 +19,16 @@ describe('knowledge, filter and provider choice', () => {
     expect(retrieve('best pizza in Manila')).toEqual([]);
   });
 
+  // Found on the emulator: "What is the weather today" got the term-life answer through the
+  // keyword "what is". Question words alone never match; the topic words still do.
+  it('question words alone match nothing; the topic still does', () => {
+    for (const q of ['What is the weather today?', 'Why is the sky blue?', 'When is Christmas?', 'How tall is Mount Apo?', 'Where can I buy shoes?']) {
+      expect(retrieve(q), q).toEqual([]);
+    }
+    expect(retrieve('What is term life insurance?')[0]?.id).toBe('what-is-term-life');
+    expect(retrieve('Why is my premium higher?')[0]?.id).toBe('premium-factors');
+  });
+
   it('replaces unknown peso figures and claim decisions', () => {
     expect(checkReply('Your premium would be ₱1,818.88 a month.', kb)).toEqual({ body: REFUSAL, refused: true });
     expect(checkReply('It costs 2,000 pesos.', kb).refused).toBe(true);

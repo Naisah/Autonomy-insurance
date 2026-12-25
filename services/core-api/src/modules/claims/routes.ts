@@ -1,6 +1,7 @@
 import type { FastifyPluginAsync } from 'fastify';
 import { z } from 'zod';
 import { allowRoles } from '../../access/can.js';
+import { moneyInput } from '../../zod-messages.js';
 import authPlugin, { type AuthPluginOptions } from '../../plugins/auth/index.js';
 import {
   addClaimDocument,
@@ -19,7 +20,7 @@ const CreateBody = z.object({
   policyId: z.string().uuid(),
   claimType: z.enum(['Death', 'CriticalIllness', 'Disability']),
   eventDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-  amountRequested: z.number().positive(),
+  amountRequested: moneyInput,
   description: z.string().trim().min(1).max(2000),
 });
 const UpdateBody = CreateBody.omit({ policyId: true }).partial();
@@ -28,7 +29,7 @@ const DocBody = z.object({
   fileSizeBytes: z.number().int().min(1).max(5_242_880),
   mimeType: z.enum(['image/jpeg', 'image/png', 'application/pdf']),
 });
-const ReplyBody = z.object({ note: z.string().trim().min(1).max(2000) });
+const ReplyBody = z.object({ note: z.string().trim().min(1).max(1000) }); // contract: 1 to 1000
 
 export function claimsRoutes(authOptions: AuthPluginOptions = {}): FastifyPluginAsync {
   return async (app) => {

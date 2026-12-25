@@ -15,6 +15,12 @@ class _FakeBio implements BiometricChecker {
   Future<bool> authenticate(String reason) async => result;
 }
 
+/// Policies arrive after half a second, as on a slow connection.
+class _SlowPoliciesApi extends _FakeClaimsApi {
+  @override
+  Future<List<ClaimPolicy>> policies() => Future.delayed(const Duration(milliseconds: 500), () => owned);
+}
+
 class _FakeClaimsApi implements ClaimsApi {
   _FakeClaimsApi({this.owned = const [(id: 'p1', policyNumber: 'POL-1001', status: 'Active', startDate: '2026-01-01')], this.refuse, this.drafts = const []});
   final List<ClaimPolicy> owned;
@@ -24,20 +30,22 @@ class _FakeClaimsApi implements ClaimsApi {
   final eventDates = <String>[];
   final saves = <({String? id, List<ClaimDoc> docs})>[];
   final submitted = <String>[];
+  final replies = <String>[];
+  String? refuseReply;
 
   @override
   Future<List<ClaimPolicy>> policies() async => owned;
   @override
   Future<List<ClaimSummary>> list() async => [
         ...drafts,
-        const ClaimSummary(
+        ClaimSummary(
           id: 'c1',
           claimNumber: 'CLM-1001',
           policyNumber: 'POL-1001',
           claimType: 'CriticalIllness',
           amountRequested: '10000.00',
           description: 'Hospital stay',
-          status: 'NeedsInfo',
+          status: replies.isEmpty ? 'NeedsInfo' : 'UnderReview',
           payoutDueDate: '2026-12-15',
           reasonLabel: 'Based on your Rewards activity',
           timeline: [
@@ -79,7 +87,11 @@ class _FakeClaimsApi implements ClaimsApi {
   }
 
   @override
-  Future<ClaimSummary> reply(String id, String note) async => ClaimSummary(
+  Future<ClaimSummary> reply(String id, String note) async {
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    if (refuseReply != null) throw ClaimRefused(refuseReply!);
+    replies.add(note);
+    return ClaimSummary(
         id: id,
         claimNumber: 'CLM-1001',
         policyNumber: 'POL-1001',
@@ -88,6 +100,7 @@ class _FakeClaimsApi implements ClaimsApi {
         description: 'Hospital stay',
         status: 'UnderReview',
       );
+  }
 }
 
 class _FakeFiles implements FileSource {
@@ -99,11 +112,13 @@ class _FakeFiles implements FileSource {
 
 class _FakePrefsApi implements PreferencesApi {
   int saved = 0;
+  bool down = false;
   @override
   Future<({bool chatMessages, bool estimateUpdates, bool claimUpdates})> get() async =>
       (chatMessages: true, estimateUpdates: true, claimUpdates: true);
   @override
   Future<void> save({required bool chatMessages, required bool estimateUpdates, required bool claimUpdates}) async {
+    if (down) throw Exception('offline');
     saved++;
   }
 }
@@ -139,7 +154,8 @@ void main() {
   });
 
   testWidgets('T088: claims list, payout date, and NeedsInfo reply', (tester) async {
-    await tester.pumpWidget(MaterialApp(home: Scaffold(body: ClaimsScreen(api: _FakeClaimsApi()))));
+    final api = _FakeClaimsApi();
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: ClaimsScreen(api: api))));
     await tester.pumpAndSettle();
     await tester.tap(find.text('CLM-1001 · Critical illness'));
     await tester.pumpAndSettle();
@@ -150,8 +166,26 @@ void main() {
     expect(find.text('Please add the hospital bill'), findsOneWidget);
     await tester.enterText(find.byKey(const Key('claim-reply-input')), 'Attached receipt');
     await tester.tap(find.byKey(const Key('claim-reply-send')));
+    await tester.pump(const Duration(milliseconds: 20));
+    // A second tap while the first is on its way sends nothing more.
+    await tester.tap(find.byKey(const Key('claim-reply-send')));
     await tester.pumpAndSettle();
     expect(find.text('CLM-1001 (Under review)'), findsOneWidget);
+    expect(api.replies, ['Attached receipt']);
+  });
+
+  // Guards a reply failure being an uncaught error: the client saw nothing and the text stayed.
+  testWidgets('a refused reply shows the reason and keeps the text', (tester) async {
+    final api = _FakeClaimsApi()..refuseReply = 'Claim is not awaiting information';
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: ClaimsScreen(api: api))));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('CLM-1001 · Critical illness'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('claim-reply-input')), 'Attached receipt');
+    await tester.tap(find.byKey(const Key('claim-reply-send')));
+    await tester.pumpAndSettle();
+    expect(find.text('Claim is not awaiting information'), findsOneWidget);
+    expect(find.text('Attached receipt'), findsOneWidget);
   });
 
   testWidgets('T089: profile saves preferences and toggles device-only biometric', (tester) async {
@@ -169,6 +203,12 @@ void main() {
     expect(bioVal, isTrue);
     expect(prefs.saved, 1);
     expect(find.text('Preferences saved'), findsOneWidget);
+
+    // A failed save says so, instead of an uncaught error.
+    prefs.down = true;
+    await tester.tap(find.text('Save preferences'));
+    await tester.pumpAndSettle();
+    expect(find.text("Couldn't save your preferences. Try again."), findsOneWidget);
   });
 
   testWidgets('file a claim: pick the policy, a bad amount and no description are named', (tester) async {
@@ -348,5 +388,17 @@ void main() {
     expect(words('CriticalIllness'), 'Critical illness');
     expect(words('NeedsInfo'), 'Needs info');
     expect(words('Paid'), 'Paid');
+  });
+
+  // Guards a double tap on "File a claim": each tap loaded the policies and opened its own form, so
+  // a second form stayed open under the first and could file the same claim again.
+  testWidgets('file a claim: a double tap opens one form', (tester) async {
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: ClaimsScreen(api: _SlowPoliciesApi()))));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('file-claim-btn')));
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.tap(find.byKey(const Key('file-claim-btn')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('claim-amount')), findsOneWidget);
   });
 }

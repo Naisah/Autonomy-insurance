@@ -32,11 +32,11 @@ Useful documents in the repo:
 
 ## Still open
 
-- **Testing (now).** The test suites are being run on Dwyane's laptop. PR #71 adds a root `npm test` script so one command runs every suite; it is waiting for review.
-- **Chat attachments (T033b).** PR #65 is open and has no working code yet. Dwyane's laptop also has a work-in-progress commit for it on the local branch `agent/T033b-attachments` that is **not pushed to GitHub** (one access test still fails). Ask Dwyane to push it if you want to continue it.
+- **Testing.** One command runs every suite: `npm test` at the root (PR #71). Docker must be running. As of Dec 25, 2026: auth 125, core-api 180, rewards-api 18, web 117 and mobile 85 tests pass, and the stack smoke test (`$env:E2E_STACK=1; npx playwright test demo-stack` in `apps/web`) passes 7/7. Phone changes are also checked by hand on the emulator, because some phone bugs passed every test.
+- **Chat attachments (T033b).** Built and merged (PRs 76 to 79), on web and phone. PR #65 is the teammate's earlier attempt and is left alone.
 - **FAQ review.** A person must read the 15 files in `services/core-api/knowledge/` and check none of them gives legal or financial advice, then note it in `docs/ai-use-log.md`.
 - **Gemini key.** Without `GEMINI_API_KEY` in `services/core-api/.env`, the AI tab uses the fake provider, which answers straight from the FAQ files. That is fine for testing and the demo. Add a real key only if you want live Gemini answers.
-- **Course paperwork.** Project documentation (T113), final Scrum guide (T114), glossary, out-of-scope list and risk register are not written yet (see `docs/deliverables-map.md`).
+- **Course paperwork.** Project documentation (T113) is written. The glossary, out-of-scope list and risk register are drafted (`docs/glossary.md`, `docs/out-of-scope-and-assumptions.md`, `docs/risk-register.md`) with the parts only the team can fill in marked. The final Scrum guide (T114) still needs the team's sprint records (see `docs/deliverables-map.md`).
 - **Hosting.** Not done: staging and demo deploys (T115, T116) and signed APKs (T117). The plan is in `docs/deployment-plan.md`. Running everything on one laptop works for the demo in the meantime.
 
 ## How to pull everything

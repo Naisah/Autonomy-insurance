@@ -12,8 +12,13 @@ const bin = existsSync(local) ? local : path.join(root, '..', '..', 'node_module
 const port = Number(process.env.MOCK_PORT ?? 4510);
 const base = `http://127.0.0.1:${port}`;
 
-const prism = spawn(bin, ['mock', path.join(root, 'openapi.yaml'), '--port', String(port), '--host', '127.0.0.1'], {
+// On Windows the .bin entry is a .cmd shim, which spawn can only start through the shell, so
+// the paths are quoted there.
+const win = process.platform === 'win32';
+const spec = path.join(root, 'openapi.yaml');
+const prism = spawn(win ? `"${bin}.cmd"` : bin, ['mock', win ? `"${spec}"` : spec, '--port', String(port), '--host', '127.0.0.1'], {
   stdio: ['ignore', 'pipe', 'pipe'],
+  shell: win,
 });
 let log = '';
 prism.stdout.on('data', (d) => (log += d));
@@ -57,6 +62,8 @@ try {
   console.error(e.message);
   failed++;
 } finally {
-  prism.kill();
+  // Through the shell, kill() would stop only cmd.exe and leave Prism on the port.
+  if (win) spawn('taskkill', ['/pid', String(prism.pid), '/T', '/F'], { stdio: 'ignore' }).on('exit', () => process.exit(failed ? 1 : 0));
+  else prism.kill();
 }
-process.exit(failed ? 1 : 0);
+if (!win) process.exit(failed ? 1 : 0);

@@ -1,6 +1,7 @@
 import type { FastifyPluginAsync } from 'fastify';
 import { z } from 'zod';
 import { allowRoles } from '../../access/can.js';
+import { moneyInput } from '../../zod-messages.js';
 import authPlugin, { type AuthPluginOptions } from '../../plugins/auth/index.js';
 import { decideClaim, getAgentClaim, listAgentClaims } from '../claims/service.js';
 
@@ -10,7 +11,7 @@ const IdParams = z.object({ id: z.string().uuid() });
 const ListQuery = z.object({ status: z.enum(['Submitted', 'UnderReview', 'NeedsInfo', 'Approved', 'Rejected', 'Paid']).optional() });
 const DecisionBody = z.object({
   action: z.enum(['StartReview', 'Approve', 'RequestInfo', 'Reject', 'MarkPaid']),
-  amountApproved: z.number().positive().optional(),
+  amountApproved: moneyInput.optional(),
   note: z.string().trim().max(2000).optional(),
 });
 

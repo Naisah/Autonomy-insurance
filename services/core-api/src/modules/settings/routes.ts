@@ -40,8 +40,10 @@ const RewardRulesBody = z.object({
       z.object({
         status: z.enum(['Bronze', 'Silver', 'Gold', 'Platinum']),
         minPoints: z.number().int().min(0),
-        extensionDays: z.number().int().min(0).max(90),
-        payoutDelayDays: z.number().int().min(0).max(90),
+        // Contract RewardTier: 0 to 60. claims_payout_delay_check also stops at 60, so a saved 90
+        // made every later approval for that level fail with a 500.
+        extensionDays: z.number().int().min(0).max(60),
+        payoutDelayDays: z.number().int().min(0).max(60),
       }),
     )
     .length(4),

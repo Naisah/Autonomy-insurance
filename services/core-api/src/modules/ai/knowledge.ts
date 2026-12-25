@@ -31,14 +31,22 @@ export function loadKnowledge(dir = DIR): Passage[] {
 
 const words = (s: string) => s.toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').split(/\s+/).filter((w) => w.length > 2);
 
+// Question words say nothing about the topic. Found on the emulator: "What is the weather today?"
+// got the term-life answer because that file lists "what is" as a keyword. They are skipped here
+// so a FAQ file cannot make any question match.
+const QUESTION_WORDS = new Set(['what is', 'what', 'why', 'when', 'how', 'who', 'where', 'help', 'can', 'does']);
+
+// Title words that every title shares ("What can the assistant help with?" matched "what" and "the").
+const COMMON = new Set(['the', 'and', 'for', 'with', 'you', 'your', 'are', 'can', 'does', 'this', 'that', 'from', 'about']);
+
 /** The best matching passages, best first; empty when nothing matches. */
 export function retrieve(question: string, kb: Passage[] = loadKnowledge(), limit = 3): Passage[] {
   const q = ` ${question.toLowerCase().replace(/[^a-z0-9 ]+/g, ' ')} `;
   const qw = new Set(words(question));
   const scored = kb.map((p) => {
     let score = 0;
-    for (const k of p.keywords) if (q.includes(` ${k} `) || (k.length > 3 && q.includes(k))) score += k.includes(' ') ? 3 : 2;
-    for (const w of words(p.title)) if (qw.has(w)) score += 1;
+    for (const k of p.keywords) if (!QUESTION_WORDS.has(k) && (q.includes(` ${k} `) || (k.length > 3 && q.includes(k)))) score += k.includes(' ') ? 3 : 2;
+    for (const w of words(p.title)) if (qw.has(w) && !QUESTION_WORDS.has(w) && !COMMON.has(w)) score += 1;
     return { p, score };
   });
   return scored.filter((s) => s.score >= 2).sort((a, b) => b.score - a.score).slice(0, limit).map((s) => s.p);

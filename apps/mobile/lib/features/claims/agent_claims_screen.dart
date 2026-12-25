@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../../shared/core_api.dart';
 import '../../shared/states.dart';
 import '../../shared/words.dart';
+import 'claims_api.dart' show ClaimRefused, claimRefusals;
 
 /// mobile/agent-claims (story D3): agent reviews and decides client claims.
 /// Never displays reward fields or payoutDueDate.
@@ -58,7 +59,7 @@ class HttpAgentClaimsApi implements AgentClaimsApi {
 
   @override
   Future<AgentClaimRow> decide(String id, {required String action, double? amountApproved, String? note}) =>
-      core.run((dio, o) async {
+      core.run((dio, o) => claimRefusals(() async {
         final res = await dio.post<Map<String, Object?>>(
           '/agent/claims/$id/decision',
           data: {
@@ -69,7 +70,7 @@ class HttpAgentClaimsApi implements AgentClaimsApi {
           options: o,
         );
         return AgentClaimRow.fromJson(res.data!);
-      });
+      }));
 }
 
 class AgentClaimsScreen extends StatefulWidget {
@@ -102,27 +103,48 @@ class _AgentClaimsScreenState extends State<AgentClaimsScreen> {
     setState(() => _failed = false);
     try {
       final rows = await widget.api.list();
-      if (mounted) setState(() => _items = rows);
+      if (!mounted) return;
+      setState(() {
+        _items = rows;
+        // Keep the open claim in step with the list, so a refused decision shows where it is now.
+        final open = _selected;
+        if (open != null) _selected = rows.where((r) => r.id == open.id).firstOrNull ?? open;
+      });
     } catch (_) {
       if (mounted) setState(() => _failed = true);
     }
   }
 
+  // Decisions were not guarded: a double tap on Approve sent two (the second was refused), and a
+  // refusal such as "This claim changed while you were working on it" was an uncaught error.
+  bool _deciding = false;
+
   Future<void> _decide(AgentClaimRow c, String action) async {
+    if (_deciding) return;
     final note = _note.text.trim();
+    final messenger = ScaffoldMessenger.of(context);
     if ((action == 'RequestInfo' || action == 'Reject') && note.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('A note is required.')));
+      messenger.showSnackBar(const SnackBar(content: Text('A note is required.')));
       return;
     }
-    final updated = await widget.api.decide(
-      c.id,
-      action: action,
-      amountApproved: action == 'Approve' ? double.tryParse(c.amountRequested) : null,
-      note: note.isEmpty ? null : note,
-    );
-    if (!mounted) return;
-    _note.clear();
-    setState(() => _selected = updated);
+    setState(() => _deciding = true);
+    try {
+      final updated = await widget.api.decide(
+        c.id,
+        action: action,
+        amountApproved: action == 'Approve' ? double.tryParse(c.amountRequested) : null,
+        note: note.isEmpty ? null : note,
+      );
+      if (!mounted) return;
+      _note.clear();
+      setState(() => _selected = updated);
+    } on ClaimRefused catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text(e.message)));
+    } catch (_) {
+      messenger.showSnackBar(const SnackBar(content: Text('Could not save the decision. Please try again.')));
+    } finally {
+      if (mounted) setState(() => _deciding = false);
+    }
     await _load();
   }
 

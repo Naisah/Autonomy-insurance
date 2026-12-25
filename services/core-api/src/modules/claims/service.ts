@@ -237,16 +237,19 @@ export async function updateClientClaim(
   const amt = input.amountRequested ?? Number(c.amountRequested);
   checkClaimInput(c.policy, eventDt, amt, now, false);
 
-  const updated = await p.claim.update({
-    where: { id },
+  // Conditional on the status read above, like every status move: an edit that races the client's
+  // own reply (Needs info to Under review) or a submit must not change a claim the agent now holds.
+  const moved = await p.claim.updateMany({
+    where: { id, status: c.status },
     data: {
       ...(input.claimType ? { claimType: input.claimType } : {}),
       ...(input.eventDate ? { eventDate: eventDt } : {}),
       ...(input.amountRequested !== undefined ? { amountRequested: input.amountRequested } : {}),
       ...(input.description !== undefined ? { description: input.description } : {}),
     },
-    include: claimInclude,
   });
+  if (moved.count !== 1) throw new AppError('INVALID_STATE', CHANGED);
+  const updated = await p.claim.findUniqueOrThrow({ where: { id }, include: claimInclude });
   return toClaimClient(updated, await namesFor(p, [updated]));
 }
 
@@ -338,6 +341,10 @@ export async function replyClaim(clientUserId: string, id: string, note: string)
   return toClaimClient(updated, await namesFor(p, [updated]));
 }
 
+// Agent decisions: whole centavos (the column keeps 2 decimals) and the contract's note limit.
+const wholeCentavos = (amount: number) => Math.abs(Math.round(amount * 100) - amount * 100) <= 1e-6;
+const NOTE_MAX = 1000;
+
 export function computePayoutDates(params: {
   approvalDate: Date;
   standardProcessingDays: number;
@@ -394,6 +401,8 @@ export async function decideClaim(
   if (input.action === 'RequestInfo' || input.action === 'Reject') {
     if (!input.note?.trim()) throw new AppError('VALIDATION', 'A note is required');
   }
+  // Contract ClaimDecisionRequest: a note of at most 1000 characters (the route allowed 2000).
+  if ((input.note?.trim().length ?? 0) > NOTE_MAX) throw new AppError('VALIDATION', `Keep the note to ${NOTE_MAX} characters or fewer`);
 
   let toStatus: ClaimStatus;
   let extraData: Record<string, unknown> = {};
@@ -419,6 +428,9 @@ export async function decideClaim(
     if (amt <= 0 || amt > Number(c.amountRequested)) {
       throw new AppError('VALIDATION', 'Approved amount must be positive and at most the requested amount');
     }
+    // Whole centavos, as for the requested amount: the column keeps 2 decimals, so 0.001 was
+    // stored as an approval of 0.00.
+    if (!wholeCentavos(amt)) throw new AppError('VALIDATION', 'Enter an amount with up to 2 decimals');
     const approvalDate = manilaToday(now);
     const [procRow, history, rules] = await Promise.all([
       p.setting.findUnique({ where: { key: 'claims.processing' } }),

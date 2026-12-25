@@ -93,9 +93,17 @@ class _RewardsSignInScreenState extends State<RewardsSignInScreen> {
                 const SizedBox(height: AppSpacing.gutterMd),
                 Row(children: [
                   const Expanded(child: Divider()),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: AppSpacing.gutterSm),
-                    child: Text('or use email and password', style: AppText.bodySm.copyWith(color: AppColors.onSurfaceMuted)),
+                  // Flexible: in large system text the label wraps instead of overflowing.
+                  Flexible(
+                    flex: 3,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.gutterSm),
+                      child: Text(
+                        'or use email and password',
+                        textAlign: TextAlign.center,
+                        style: AppText.bodySm.copyWith(color: AppColors.onSurfaceMuted),
+                      ),
+                    ),
                   ),
                   const Expanded(child: Divider()),
                 ]),

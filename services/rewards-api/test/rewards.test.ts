@@ -109,6 +109,34 @@ describe('rewards-api outbox (T053)', () => {
   });
 });
 
+// Guards a short core-api outage ending delivery: five tries in about a minute made the row Failed,
+// and a result whose points did not change was never queued again (spec 03: retries, sync pending).
+describe('rewards-api outbox while core-api is down', () => {
+  it('keeps a row Pending and retrying after many 5xx and network errors; a 4xx is still Failed', async () => {
+    const row = { id: 'o1', payload: { client_id: 'c1', period: '2026-12', points: 200, status: 'Silver' }, attempts: MAX_OUTBOX_ATTEMPTS - 1 };
+    const updates: { data: { attempts: number; nextAttemptAt?: Date; lastError: string } }[] = [];
+    const fakePrisma = {
+      outbox: {
+        findMany: async () => [row],
+        update: async (args: (typeof updates)[number]) => void updates.push(args),
+      },
+    } as never;
+    const now = new Date('2026-12-25T00:00:00Z');
+    const deps = (res: () => Promise<Response>) => ({ getServiceToken: async () => 'svc', fetch: res as unknown as typeof fetch });
+
+    await deliverPendingOutbox(fakePrisma, deps(async () => new Response('{}', { status: 503 })), now);
+    await deliverPendingOutbox(fakePrisma, deps(async () => { throw new TypeError('fetch failed'); }), now);
+    for (const u of updates) {
+      expect(u.data.attempts).toBe(MAX_OUTBOX_ATTEMPTS - 1);
+      expect(syncStatusOf({ deliveredAt: null, attempts: u.data.attempts, lastError: u.data.lastError })).toBe('Pending');
+      expect(u.data.nextAttemptAt!.getTime() - now.getTime()).toBe(32_000);
+    }
+
+    await deliverPendingOutbox(fakePrisma, deps(async () => new Response('{}', { status: 400 })), now);
+    expect(syncStatusOf({ deliveredAt: null, ...updates[2]!.data })).toBe('Failed');
+  });
+});
+
 describe('rewards-api step days (G2 weekly bars)', () => {
   it('lists every day in the range, filling days with no record and locking past days', () => {
     const days = stepRange('2026-12-20', '2026-12-23');
@@ -143,5 +171,20 @@ describe('rewards-api step days (G2 weekly bars)', () => {
     expect(res.statusCode).toBe(400);
     const bad = await app.inject({ method: 'GET', url: '/rewards/steps?from=2026-12-22&to=2026-12-20', headers: { authorization: `Bearer ${tok}` } });
     expect(bad.statusCode).toBe(400);
+  });
+
+  // Contract and spec 04: 0 to 100,000 steps a day. The route allowed 200,000, which the
+  // database check then refused with a 500.
+  it('PUT /rewards/steps refuses more than 100,000 steps', async () => {
+    const app = Fastify();
+    app.setErrorHandler((err: Error, req, reply) => {
+      if (err instanceof AppError) return reply.code(err.statusCode).send(errorBody(err.code, err.message, req.id));
+      if (err.name === 'ZodError') return reply.code(400).send(errorBody('VALIDATION', 'Invalid input', req.id));
+      return reply.code(500).send(errorBody('INTERNAL', err.message, req.id));
+    });
+    await app.register(rewardsApiRoutes({ fetch: fakeFetch }));
+    const tok = signJwt({ sub: 'u1', aud: 'rewards-api', role: 'Client', sid: 's1' });
+    const res = await app.inject({ method: 'PUT', url: '/rewards/steps', headers: { authorization: `Bearer ${tok}` }, payload: { steps: 100_001, source: 'Sensor' } });
+    expect(res.statusCode).toBe(400);
   });
 });

@@ -5,6 +5,15 @@ import '../rewards_api.dart';
 
 /// Rewards status screen (T103, stories G3, G4, G5): current level (Bronze when empty),
 /// month points, points to next level, plain-words effect, and sync chip.
+const _months = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+
+/// "2026-12" as "December 2026"; anything else as it is.
+String monthName(String period) {
+  final m = RegExp(r'^(\d{4})-(\d{2})$').firstMatch(period);
+  final i = m == null ? null : int.parse(m.group(2)!);
+  return i == null || i < 1 || i > 12 ? period : '${_months[i - 1]} ${m!.group(1)}';
+}
+
 class RewardsStatusScreen extends StatefulWidget {
   const RewardsStatusScreen({super.key, required this.api});
   final RewardsApi api;
@@ -19,6 +28,8 @@ class _RewardsStatusScreenState extends State<RewardsStatusScreen> {
   bool _loading = true;
   bool _closing = false;
   String? _error;
+  // Said after the demo close, which otherwise changed nothing visible (found on the emulator).
+  String? _closed;
 
   @override
   void initState() {
@@ -53,6 +64,7 @@ class _RewardsStatusScreenState extends State<RewardsStatusScreen> {
     setState(() {
       _closing = true;
       _error = null;
+      _closed = null;
     });
     try {
       final sum = await widget.api.closePeriod();
@@ -61,6 +73,7 @@ class _RewardsStatusScreenState extends State<RewardsStatusScreen> {
       setState(() {
         _summary = sum;
         _effect = eff;
+        _closed = '${monthName(sum.period)} closed at ${sum.status}. Your policy and claims now use this level.';
       });
     } catch (_) {
       if (mounted) setState(() => _error = 'Could not close period.');
@@ -113,7 +126,11 @@ class _RewardsStatusScreenState extends State<RewardsStatusScreen> {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Text(status, key: const Key('status-level'), style: AppText.headlineLg.copyWith(color: AppColors.primary)),
+                      // Flexible: "Platinum" in large system text left no room for the chip.
+                      Flexible(
+                        child: Text(status, key: const Key('status-level'), style: AppText.headlineLg.copyWith(color: AppColors.primary)),
+                      ),
+                      const SizedBox(width: AppSpacing.gutterSm),
                       Chip(
                         key: const Key('sync-chip'),
                         backgroundColor: _syncColor(syncStatus),
@@ -154,6 +171,10 @@ class _RewardsStatusScreenState extends State<RewardsStatusScreen> {
             onPressed: _closing ? null : _closePeriod,
             child: Text(_closing ? 'Closing…' : 'Close period now (Demo)'),
           ),
+          if (_closed != null) ...[
+            const SizedBox(height: AppSpacing.gutterSm),
+            Text(_closed!, key: const Key('period-closed'), style: AppText.bodySm.copyWith(color: AppColors.onSurface)),
+          ],
           if (_error != null) ...[
             const SizedBox(height: AppSpacing.gutterSm),
             Text(_error!, style: AppText.bodySm.copyWith(color: AppColors.error)),
