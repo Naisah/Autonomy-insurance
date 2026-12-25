@@ -213,7 +213,7 @@ void main() {
   });
 
   // Found on the emulator: an empty Save did nothing, and 99,999,999 steps showed only
-  // "Could not save steps." after rewards-api refused it (limit 200,000 a day).
+  // "Could not save steps." after rewards-api refused it (limit 100,000 a day).
   testWidgets('steps that would be refused are named before anything is sent', (tester) async {
     final api = _FakeRewardsApi();
     await tester.pumpWidget(MaterialApp(home: Scaffold(body: RewardsHomeScreen(api: api))));
@@ -222,7 +222,9 @@ void main() {
       ('', 'Enter your steps for today.'),
       ('12.5', 'Enter a whole number, like 8000.'),
       ('-3', 'Enter a whole number, like 8000.'),
-      ('99999999', 'Enter 200,000 steps or fewer.'),
+      ('99999999', 'Enter 100,000 steps or fewer.'),
+      // The server's limit: 150,000 passed the app's old 200,000 check and was then refused.
+      ('150000', 'Enter 100,000 steps or fewer.'),
     ]) {
       await tester.enterText(find.byKey(const Key('steps-input')), typed);
       await tester.tap(find.byKey(const Key('record-steps')));
@@ -234,7 +236,7 @@ void main() {
     await tester.tap(find.byKey(const Key('record-steps')));
     await tester.pumpAndSettle();
     expect(find.text('12000 steps'), findsOneWidget);
-    expect(find.text('Enter 200,000 steps or fewer.'), findsNothing);
+    expect(find.text('Enter 100,000 steps or fewer.'), findsNothing);
   });
 
   // Guards the bug where steps typed on a screen left open past midnight were saved to the

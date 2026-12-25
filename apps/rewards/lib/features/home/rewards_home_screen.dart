@@ -5,9 +5,9 @@ import '../rewards_api.dart';
 
 /// Rewards home screen (T102, stories G2, G3): daily steps, sample data mode,
 /// weekly progress, points today, monthly points, and current level. No custom goal.
-/// rewards-api takes 0 to 200,000 steps a day (routes.ts). Saying so here beats a vague
+/// rewards-api takes 0 to 100,000 steps a day (routes.ts). Saying so here beats a vague
 /// "Could not save steps." after the server refuses, and an empty Save used to do nothing.
-const maxDailySteps = 200000;
+const maxDailySteps = 100000;
 
 /// A message for steps the server would refuse, or null when [text] is fine.
 String? stepsProblem(String text) {
@@ -15,7 +15,7 @@ String? stepsProblem(String text) {
   if (t.isEmpty) return 'Enter your steps for today.';
   final n = int.tryParse(t);
   if (n == null || n < 0) return 'Enter a whole number, like 8000.';
-  if (n > maxDailySteps) return 'Enter 200,000 steps or fewer.';
+  if (n > maxDailySteps) return 'Enter 100,000 steps or fewer.';
   return null;
 }
 

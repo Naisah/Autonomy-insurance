@@ -386,6 +386,20 @@ export async function getAgentClaim(agentUserId: string, id: string) {
   return toClaimStaff(c, client.fullName, await namesFor(p, [c]));
 }
 
+// The agent sees these on web and phone, usually because the claim moved on in another tab or was
+// decided by someone else. "Invalid state for Reject" said nothing an agent could act on.
+const STATUS_WORDS: Record<ClaimStatus, string> = {
+  Draft: 'a draft',
+  Submitted: 'submitted',
+  UnderReview: 'under review',
+  NeedsInfo: 'waiting for the client',
+  Approved: 'approved',
+  Rejected: 'rejected',
+  Paid: 'paid',
+};
+const notNow = (status: ClaimStatus, action: string) =>
+  `This claim is ${STATUS_WORDS[status]} now, so you can't ${action}. Reload to see where it is now.`;
+
 export async function decideClaim(
   agentUserId: string,
   id: string,
@@ -410,20 +424,20 @@ export async function decideClaim(
   let delayCause: { historyId: string; days: number } | null = null;
 
   if (input.action === 'StartReview') {
-    if (c.status !== 'Submitted') throw new AppError('INVALID_STATE', 'Claim must be Submitted to start review');
+    if (c.status !== 'Submitted') throw new AppError('INVALID_STATE', notNow(c.status, 'start a review'));
     toStatus = 'UnderReview';
   } else if (input.action === 'RequestInfo') {
-    if (c.status !== 'Submitted' && c.status !== 'UnderReview') throw new AppError('INVALID_STATE', 'Invalid state for RequestInfo');
+    if (c.status !== 'Submitted' && c.status !== 'UnderReview') throw new AppError('INVALID_STATE', notNow(c.status, 'ask for more information'));
     toStatus = 'NeedsInfo';
   } else if (input.action === 'Reject') {
-    if (c.status !== 'Submitted' && c.status !== 'UnderReview') throw new AppError('INVALID_STATE', 'Invalid state for Reject');
+    if (c.status !== 'Submitted' && c.status !== 'UnderReview') throw new AppError('INVALID_STATE', notNow(c.status, 'reject it'));
     toStatus = 'Rejected';
   } else if (input.action === 'MarkPaid') {
-    if (c.status !== 'Approved') throw new AppError('INVALID_STATE', 'Claim must be Approved to mark paid');
+    if (c.status !== 'Approved') throw new AppError('INVALID_STATE', notNow(c.status, 'mark it paid'));
     toStatus = 'Paid';
   } else {
     // Approve
-    if (c.status !== 'Submitted' && c.status !== 'UnderReview') throw new AppError('INVALID_STATE', 'Invalid state for Approve');
+    if (c.status !== 'Submitted' && c.status !== 'UnderReview') throw new AppError('INVALID_STATE', notNow(c.status, 'approve it'));
     const amt = input.amountApproved ?? Number(c.amountRequested);
     if (amt <= 0 || amt > Number(c.amountRequested)) {
       throw new AppError('VALIDATION', 'Approved amount must be positive and at most the requested amount');

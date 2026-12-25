@@ -134,4 +134,13 @@ describe.skipIf(!up)('agent claim decisions (Postgres)', () => {
     expect((await call(people.elena, 'POST', `/claims/${id}/reply`, { note: 'y'.repeat(1001) })).statusCode).toBe(400);
     expect((await call(people.elena, 'POST', `/claims/${id}/reply`, { note: 'y'.repeat(1000) })).statusCode).toBe(200);
   });
+
+  // Guards "Invalid state for Reject": the agent saw it when the claim had moved on in another tab.
+  it('a decision the claim has moved past says where the claim is', async () => {
+    const id = await submittedClaim();
+    expect((await call(people.agentA, 'POST', `/agent/claims/${id}/decision`, { action: 'Approve' })).statusCode).toBe(200);
+    const late = await call(people.agentA, 'POST', `/agent/claims/${id}/decision`, { action: 'Reject', note: 'Not covered' });
+    expect(late.statusCode).toBe(409);
+    expect(late.json().error.message).toBe("This claim is approved now, so you can't reject it. Reload to see where it is now.");
+  });
 });
