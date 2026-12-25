@@ -132,4 +132,24 @@ void main() {
     expect(previewOf(file), 'File: bill.pdf');
     expect(previewOf(msg('m1', 'Is my claim approved?')), 'Is my claim approved?');
   });
+
+  testWidgets('back from a chat reloads the list, so a client moved away meanwhile is gone', (tester) async {
+    final rest = FakeRest(rows: [...rows]);
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: AgentHomeScreen(
+          api: FakeAgentApi(),
+          rest: rest,
+          transport: () => FakeTransport(online: true),
+          openChat: (context, row) async => rest.rows.removeWhere((r) => r.id == row.id),
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    final before = rest.conversationCalls;
+    await tester.tap(find.text('Elena Rostova'));
+    await tester.pumpAndSettle();
+    expect(rest.conversationCalls, greaterThan(before));
+    expect(find.text('Elena Rostova'), findsNothing);
+  });
 }

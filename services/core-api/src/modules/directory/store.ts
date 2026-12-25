@@ -1,5 +1,6 @@
 import type { Prisma, PrismaClient } from '@prisma/client';
 import { db } from '../../db.js';
+import { uuidv7 } from '../chat/uuid.js';
 
 // Directory projection (T031, spec 03 section 3.1, spec 04 directory_users, decision A2).
 // auth is the single writer of identity, role, reports_to, availability and limits; core-api
@@ -37,7 +38,23 @@ type Tx = Prisma.TransactionClient;
 
 const WAITING_BODY = 'A new client is waiting for an agent. No agent is available or has room.';
 
-async function rehomeOpenEscalations(tx: Tx, clientId: string): Promise<void> {
+/**
+ * Writes "<agent> is now your agent." in the client's chat when they get a new agent, so the chat
+ * no longer reads as if the old agent still had them. Only when a chat exists. Returns the line.
+ */
+export async function noteNewAgent(tx: Tx, clientId: string, agentId: string) {
+  const [conv, agent] = await Promise.all([
+    tx.conversation.findUnique({ where: { clientUserId: clientId }, select: { id: true } }),
+    tx.directoryUser.findUnique({ where: { userId: agentId }, select: { fullName: true } }),
+  ]);
+  if (!conv || !agent) return null;
+  return tx.message.create({
+    data: { id: uuidv7(), conversationId: conv.id, senderUserId: null, kind: 'System', body: `${agent.fullName} is now your agent.` },
+    include: { attachment: true },
+  });
+}
+
+export async function rehomeOpenEscalations(tx: Tx, clientId: string): Promise<void> {
   const client = await tx.directoryUser.findUnique({ where: { userId: clientId }, select: { reportsTo: true } });
   if (!client?.reportsTo) return; // a waiting client keeps the manager it had
   const agent = await tx.directoryUser.findUnique({ where: { userId: client.reportsTo }, select: { reportsTo: true } });
@@ -52,7 +69,7 @@ async function applyOne(tx: Tx, e: DirectoryEventIn, now: Date): Promise<ApplyRe
   // Row lock (or, for a new user, a per-user advisory lock) so two deliveries of the same
   // user's events cannot both pass the version check.
   await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${e.userId}, 31))`;
-  const cur = await tx.directoryUser.findUnique({ where: { userId: e.userId }, select: { version: true } });
+  const cur = await tx.directoryUser.findUnique({ where: { userId: e.userId }, select: { version: true, reportsTo: true, role: true } });
   if (cur && cur.version >= e.version) return 'ignored';
 
   const u = e.user ?? {};
@@ -99,6 +116,10 @@ async function applyOne(tx: Tx, e: DirectoryEventIn, now: Date): Promise<ApplyRe
           ? (await tx.directoryUser.findMany({ where: { role: 'Client', reportsTo: e.userId }, select: { userId: true } })).map((c) => c.userId)
           : [];
     for (const clientId of clients) await rehomeOpenEscalations(tx, clientId);
+    // A client given a different agent (from the queue or moved): say so in their chat. A move
+    // through POST /clients/:id/reassign already changed the copy and wrote the line, so the
+    // event that follows finds no change here.
+    if (role === 'Client' && fields.reportsTo && fields.reportsTo !== cur?.reportsTo) await noteNewAgent(tx, e.userId, fields.reportsTo);
   }
 
   // Spec 03 section 5.1: a waiting client notifies the Admin and every Manager (in-app only).

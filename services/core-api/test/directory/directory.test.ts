@@ -136,6 +136,22 @@ describe.skipIf(!reachable)('POST /internal/directory-events (Postgres)', () => 
     expect((await prisma.escalation.findUniqueOrThrow({ where: { id: done.id } })).managerUserId).toBe(ids.manager);
   });
 
+  it('writes "<agent> is now your agent." in the chat when a client gets a different agent', async () => {
+    const other = '00000000-0000-4000-8000-000000000006';
+    await post([
+      ev('user.created', ids.agent, 1, { fullName: 'Maya Santos', role: 'Agent', reportsTo: ids.manager, availability: 'Available', maxClients: 10 }),
+      ev('user.created', other, 1, { fullName: 'Jun Navarro', role: 'Agent', reportsTo: ids.manager, availability: 'Available', maxClients: 10 }),
+      ev('user.created', ids.client, 1, { reportsTo: ids.agent }),
+    ]);
+    await prisma.$executeRawUnsafe('TRUNCATE TABLE "conversations" CASCADE');
+    const conv = await prisma.conversation.create({ data: { clientUserId: ids.client } });
+    await post([ev('user.updated', ids.client, 2, { reportsTo: ids.agent, fullName: 'Ana R.' })]); // same agent: no line
+    await post([ev('user.reassigned', ids.client, 3, { reportsTo: other })]);
+    await post([ev('user.reassigned', ids.client, 3, { reportsTo: other })]); // redelivery: ignored
+    const lines = await prisma.message.findMany({ where: { conversationId: conv.id } });
+    expect(lines.map((m) => [m.kind, m.body])).toEqual([['System', 'Jun Navarro is now your agent.']]);
+  });
+
   it('client.waiting notifies the Admin and every active Manager once', async () => {
     await post([
       ev('user.created', ids.admin, 1, { fullName: 'Ada Admin', role: 'Admin' }),

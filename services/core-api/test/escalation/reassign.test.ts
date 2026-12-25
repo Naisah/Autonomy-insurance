@@ -19,10 +19,17 @@ let app: FastifyInstance;
 type Sent = { url: string; method: string; body: unknown; auth?: string };
 let sent: Sent[] = [];
 let authStatus = 204;
+let deliverFirst = false;
 const servicesFetch = (async (url: string | URL, init: RequestInit = {}) => {
   const u = String(url);
   sent.push({ url: u, method: init.method ?? 'GET', body: init.body ? JSON.parse(String(init.body)) : undefined, auth: (init.headers as Record<string, string>)?.authorization });
   if (u.endsWith('/service/token')) return new Response(JSON.stringify({ accessToken: 'svc', tokenType: 'Bearer', expiresIn: 900 }), { status: 200 });
+  // Like auth delivering user.reassigned during the PUT, before the route's own update.
+  if (deliverFirst && u.includes('/reports-to')) {
+    const { getDirectoryStore } = await import('../../src/modules/directory/store.js');
+    const v = (await prisma.directoryUser.findUniqueOrThrow({ where: { userId: people.elena.userId } })).version;
+    await (await getDirectoryStore()).apply([{ type: 'user.reassigned', userId: people.elena.userId, version: v + 1, occurredAt: new Date().toISOString(), user: { reportsTo: (JSON.parse(String(init.body)) as { reportsTo: string }).reportsTo } }], new Date());
+  }
   return new Response(null, { status: authStatus });
 }) as typeof fetch;
 
@@ -79,6 +86,34 @@ describe.skipIf(!up)('manager reassign (Postgres)', () => {
     await prisma.directoryUser.update({ where: { userId: people.agentB.userId }, data: { reportsTo: people.otherManager.userId } });
     expect((await reassign(people.agentB.userId, people.admin)).statusCode).toBe(204);
     expect(await agentOf()).toBe(people.agentB.userId);
+  });
+
+  it('an open escalation moves with the client to the new team manager', async () => {
+    await prisma.directoryUser.update({ where: { userId: people.agentB.userId }, data: { reportsTo: people.otherManager.userId } });
+    const conv = await prisma.conversation.upsert({ where: { clientUserId: people.elena.userId }, update: {}, create: { clientUserId: people.elena.userId } });
+    const esc = await prisma.escalation.create({ data: { conversationId: conv.id, escalatedByUserId: people.agentA.userId, managerUserId: people.manager.userId, reason: 'r', status: 'Open' } });
+    expect((await reassign(people.agentB.userId, people.admin)).statusCode).toBe(204);
+    expect((await prisma.escalation.findUniqueOrThrow({ where: { id: esc.id } })).managerUserId).toBe(people.otherManager.userId);
+  });
+
+  it('tells the client in their chat who their new agent is, once', async () => {
+    const conv = await prisma.conversation.upsert({ where: { clientUserId: people.elena.userId }, update: {}, create: { clientUserId: people.elena.userId } });
+    expect((await reassign(people.agentB.userId)).statusCode).toBe(204);
+    const agentB = await prisma.directoryUser.findUniqueOrThrow({ where: { userId: people.agentB.userId } });
+    const lines = await prisma.message.findMany({ where: { conversationId: conv.id, kind: 'System' } });
+    expect(lines.map((m) => m.body)).toEqual([`${agentB.fullName} is now your agent.`]);
+  });
+
+  it('writes the line once when auth delivers its event before the route updates its copy', async () => {
+    const conv = await prisma.conversation.upsert({ where: { clientUserId: people.elena.userId }, update: {}, create: { clientUserId: people.elena.userId } });
+    deliverFirst = true;
+    try {
+      expect((await reassign(people.agentB.userId)).statusCode).toBe(204);
+    } finally {
+      deliverFirst = false;
+    }
+    const lines = await prisma.message.findMany({ where: { conversationId: conv.id, kind: 'System' } });
+    expect(lines).toHaveLength(1);
   });
 
   it('refuses a move to the agent the client already has, and to someone who is not an active agent', async () => {

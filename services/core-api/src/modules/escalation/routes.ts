@@ -8,6 +8,7 @@ import { messageDtos } from '../chat/service.js';
 import { uuidv7 } from '../chat/uuid.js';
 import { prisma } from '../estimates/service.js';
 import { teamAgentRow } from '../dashboard/routes.js';
+import { noteNewAgent, rehomeOpenEscalations } from '../directory/store.js';
 
 // Escalations, team list, and client reassignment (T035, stories B4, F2).
 
@@ -225,7 +226,21 @@ export function escalationRoutes(authOptions: AuthPluginOptions & { servicesFetc
         // user.reassigned event. The local projection changes now too, so the old agent loses
         // access at once instead of when the event arrives.
         await setReportsToInAuth(clientId, agentId, authOptions.servicesFetch);
-        await p.directoryUser.update({ where: { userId: clientId }, data: { reportsTo: agentId } });
+        // An open escalation moves with the client to the new agent's manager now as well.
+        const note = await p.$transaction(async (tx) => {
+          // Auth often delivers its user.reassigned event before this line runs, and applying it
+          // already moved the escalation and wrote the chat line. Then there is nothing to do.
+          await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${clientId}, 31))`;
+          const now = await tx.directoryUser.findUnique({ where: { userId: clientId }, select: { reportsTo: true } });
+          if (now?.reportsTo === agentId) return null;
+          await tx.directoryUser.update({ where: { userId: clientId }, data: { reportsTo: agentId } });
+          await rehomeOpenEscalations(tx, clientId);
+          return noteNewAgent(tx, clientId, agentId);
+        });
+        if (note) {
+          const [dto] = await messageDtos([note]);
+          chatEvents.emit('message', { conversationId: note.conversationId, message: dto!, senderUserId: null });
+        }
 
         return reply.code(204).send();
       },

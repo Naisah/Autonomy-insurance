@@ -17,7 +17,7 @@ class AgentHomeScreen extends StatefulWidget {
 
   /// Live unread counts (conversation:unread). Optional.
   final ChatTransport? Function() transport;
-  final void Function(BuildContext context, ConversationRow row) openChat;
+  final FutureOr<void> Function(BuildContext context, ConversationRow row) openChat;
 
   /// The Chats tab reuses this list without the counts.
   final bool showStats;
@@ -153,7 +153,10 @@ class _AgentHomeScreenState extends State<AgentHomeScreen> {
                   ? Badge(label: Text('${r.unreadCount}'), backgroundColor: AppColors.primary, textColor: AppColors.onPrimary)
                   : null,
               onTap: () async {
-                widget.openChat(context, r);
+                await widget.openChat(context, r);
+                // Back from a chat: reload, so a client moved to another agent meanwhile leaves the
+                // list and the counts are current (it stayed until the tab was changed).
+                if (mounted) _load();
               },
             ),
         ],
