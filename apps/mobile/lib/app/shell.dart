@@ -124,7 +124,14 @@ class _RoleTabsState extends State<RoleTabs> {
   @override
   Widget build(BuildContext context) {
     final tab = widget.tabs[index];
-    return Scaffold(
+    // The phone's back button on any tab but the first closed the app; it now goes to the first
+    // tab, and closes the app only from there (the usual Android pattern).
+    return PopScope(
+      canPop: index == 0,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) setState(() => index = 0);
+      },
+      child: Scaffold(
       appBar: AppBar(
         title: Text(tab.label, style: AppText.titleLg),
         backgroundColor: AppColors.surface,
@@ -165,6 +172,7 @@ class _RoleTabsState extends State<RoleTabs> {
         selectedIndex: index,
         onDestinationSelected: (i) => setState(() => index = i),
         destinations: [for (final t in widget.tabs) NavigationDestination(icon: Icon(t.icon), label: t.label)],
+      ),
       ),
     );
   }
