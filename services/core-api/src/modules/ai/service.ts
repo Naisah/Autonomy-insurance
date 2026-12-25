@@ -4,6 +4,7 @@ import { prisma } from '../estimates/service.js';
 import { checkReply } from './filter.js';
 import { loadKnowledge, retrieve } from './knowledge.js';
 import { IDK, type AiProvider, type Turn } from './provider.js';
+import { guardQuestion } from './guard.js';
 
 // AI chat (T042, story E1). Private to the owning client. 20 messages per client per hour.
 
@@ -50,8 +51,9 @@ export async function ask(provider: AiProvider, clientUserId: string, body: stri
 
   let text: string;
   let source: 'model' | 'fallback' = 'model';
+  const guarded = guardQuestion(body);
   try {
-    text = await provider.reply(history, passages);
+    text = guarded ?? (await provider.reply(history, passages));
   } catch {
     // Provider down or rate-limited: answer from the knowledge base so the demo never breaks.
     source = 'fallback';
