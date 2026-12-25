@@ -7,6 +7,7 @@ Built spec-first. Start with:
 - specs/README.md: index and status of every spec
 - AGENTS.md: rules for coding agents
 - HANDOFF.md: what is built so far and how to run it
+- docs/hosting-guide.md: how to put the demo online
 - design/README.md: Stitch screens and design tokens
 
 ## Quick start

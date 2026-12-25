@@ -32,12 +32,12 @@ Useful documents in the repo:
 
 ## Still open
 
-- **Testing.** One command runs every suite: `npm test` at the root (PR #71). Docker must be running. As of Dec 25, 2026 (with the hands-on fixes in PR #95): auth 126, core-api 189, rewards-api 20, web 124, mobile 104 and Rewards 22 tests pass, three runs in a row, and the stack smoke test (`$env:E2E_STACK=1; npx playwright test demo-stack` in `apps/web`) passes 7/7. Phone changes are also checked by hand on the emulator, because some phone bugs passed every test.
+- **Testing.** One command runs every suite: `npm test` at the root (PR #71). Docker must be running. As of Dec 25, 2026 (with the hands-on fixes and hosting preparation after PR #94): auth 130, core-api 189, rewards-api 20, web 127, mobile 106 and Rewards 24 tests pass, and the stack smoke test (`$env:E2E_STACK=1; npx playwright test demo-stack` in `apps/web`) passes 7/7. Phone changes are also checked by hand on the emulator, because some phone bugs passed every test.
 - **Chat attachments (T033b).** Built and merged (PRs 76 to 79), on web and phone. PR #65 is the teammate's earlier attempt and is left alone.
 - **FAQ review.** A person must read the 15 files in `services/core-api/knowledge/` and check none of them gives legal or financial advice, then note it in `docs/ai-use-log.md`.
 - **Gemini key.** Without `GEMINI_API_KEY` in `services/core-api/.env`, the AI tab uses the fake provider, which answers straight from the FAQ files. That is fine for testing and the demo. Add a real key only if you want live Gemini answers.
 - **Course paperwork.** Project documentation (T113) is written. The glossary, out-of-scope list and risk register are drafted (`docs/glossary.md`, `docs/out-of-scope-and-assumptions.md`, `docs/risk-register.md`) with the parts only the team can fill in marked. The final Scrum guide (T114) still needs the team's sprint records (see `docs/deliverables-map.md`).
-- **Hosting.** Not done: staging and demo deploys (T115, T116) and signed APKs (T117). The plan is in `docs/deployment-plan.md`. Running everything on one laptop works for the demo in the meantime.
+- **Hosting.** Prepared but not deployed: staging and demo deploys (T115, T116) and signed APKs (T117). `docs/hosting-guide.md` compares the options, recommends the free Render, Neon and Supabase setup (`render.yaml` is ready) and lists the steps only a person can do. Running everything on one laptop works for the demo in the meantime.
 
 ## How to pull everything
 
