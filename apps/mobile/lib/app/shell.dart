@@ -124,7 +124,14 @@ class _RoleTabsState extends State<RoleTabs> {
   @override
   Widget build(BuildContext context) {
     final tab = widget.tabs[index];
-    return Scaffold(
+    // The phone's back button on any tab but the first closed the app; it now goes to the first
+    // tab, and closes the app only from there (the usual Android pattern).
+    return PopScope(
+      canPop: index == 0,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) setState(() => index = 0);
+      },
+      child: Scaffold(
       appBar: AppBar(
         title: Text(tab.label, style: AppText.titleLg),
         backgroundColor: AppColors.surface,
@@ -158,13 +165,22 @@ class _RoleTabsState extends State<RoleTabs> {
                 style: AppText.bodySm.copyWith(color: AppColors.onSecondaryContainer),
               ),
             ),
-          Expanded(child: MobileRoutes.tab(context, widget.user.role, tab.label, TabContext(session: widget.session, goTo: _goTo, lock: widget.lock))),
+          // Keyed by tab: the agent's Clients and Chats tabs are the same screen type, so without a
+          // key Chats reused the Clients screen as it was (its stats, its old list) instead of
+          // loading its own.
+          Expanded(
+            child: KeyedSubtree(
+              key: ValueKey(tab.label),
+              child: MobileRoutes.tab(context, widget.user.role, tab.label, TabContext(session: widget.session, goTo: _goTo, lock: widget.lock)),
+            ),
+          ),
         ],
       ),
       bottomNavigationBar: NavigationBar(
         selectedIndex: index,
         onDestinationSelected: (i) => setState(() => index = i),
         destinations: [for (final t in widget.tabs) NavigationDestination(icon: Icon(t.icon), label: t.label)],
+      ),
       ),
     );
   }

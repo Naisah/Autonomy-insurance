@@ -136,7 +136,8 @@ export class DirectoryWorker {
     this.running = true;
     const tick = (): void => {
       if (!this.running) return;
-      this.busy = this.deliverOnce()
+      this.busy = this.busy
+        .then(() => this.deliverOnce())
         .catch((err: unknown) => {
           this.failures += 1;
           this.log.warn({ err: (err as Error).name, failures: this.failures }, 'directory outbox read failed');
@@ -146,6 +147,19 @@ export class DirectoryWorker {
         });
     };
     tick();
+  }
+
+  /**
+   * Delivers now instead of at the next poll, waiting at most [timeoutMs]. A new account used to
+   * reach core-api up to a second after sign-up, and the first screen's request in that second
+   * was refused ("Your session expired" right after creating the account). Passes run one at a
+   * time, so a batch is never sent twice.
+   */
+  async deliverNow(timeoutMs: number): Promise<void> {
+    const pass = (this.busy = this.busy.then(() => this.deliverOnce()).catch(() => undefined));
+    let timer: NodeJS.Timeout | undefined;
+    await Promise.race([pass, new Promise<void>((r) => (timer = setTimeout(r, timeoutMs)))]);
+    clearTimeout(timer);
   }
 
   async stop(): Promise<void> {

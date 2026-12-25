@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../../shared/core_api.dart';
 import '../../shared/states.dart';
 import '../../shared/words.dart';
+import '../dashboard/client_home_screen.dart' show peso;
 import 'claims_api.dart' show ClaimRefused, claimRefusals;
 
 /// mobile/agent-claims (story D3): agent reviews and decides client claims.
@@ -99,8 +100,22 @@ class _AgentClaimsScreenState extends State<AgentClaimsScreen> {
     super.dispose();
   }
 
-  Future<void> _load() async {
-    setState(() => _failed = false);
+  /// [quiet]: a refresh after an action. When it fails (no network), the list on screen stays and
+  /// the action's own message shows; it used to swap the whole screen for "Could not load claims".
+  final _detailKey = GlobalKey();
+
+  /// Opens a claim below the list and scrolls to it: with a longer list the details opened out of
+  /// sight, so a tap seemed to do nothing.
+  void _open(AgentClaimRow c) {
+    setState(() => _selected = c);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final target = _detailKey.currentContext;
+      if (target != null && target.mounted) Scrollable.ensureVisible(target, duration: const Duration(milliseconds: 250));
+    });
+  }
+
+  Future<void> _load({bool quiet = false}) async {
+    if (!quiet) setState(() => _failed = false);
     try {
       final rows = await widget.api.list();
       if (!mounted) return;
@@ -111,7 +126,7 @@ class _AgentClaimsScreenState extends State<AgentClaimsScreen> {
         if (open != null) _selected = rows.where((r) => r.id == open.id).firstOrNull ?? open;
       });
     } catch (_) {
-      if (mounted) setState(() => _failed = true);
+      if (mounted && !(quiet && _items != null)) setState(() => _failed = true);
     }
   }
 
@@ -145,7 +160,7 @@ class _AgentClaimsScreenState extends State<AgentClaimsScreen> {
     } finally {
       if (mounted) setState(() => _deciding = false);
     }
-    await _load();
+    await _load(quiet: true);
   }
 
   @override
@@ -164,13 +179,14 @@ class _AgentClaimsScreenState extends State<AgentClaimsScreen> {
           Card(
             child: ListTile(
               title: Text('${c.claimNumber} · ${c.clientName}'),
-              subtitle: Text('${words(c.claimType)} · ₱${c.amountRequested} · ${words(c.status)}'),
-              onTap: () => setState(() => _selected = c),
+              subtitle: Text('${words(c.claimType)} · ${peso(c.amountRequested)} · ${words(c.status)}'),
+              onTap: () => _open(c),
             ),
           ),
         if (_selected != null) ...[
           const SizedBox(height: AppSpacing.gutterMd),
           Card(
+            key: _detailKey,
             child: Padding(
               padding: const EdgeInsets.all(AppSpacing.gutterMd),
               child: Column(
@@ -178,6 +194,8 @@ class _AgentClaimsScreenState extends State<AgentClaimsScreen> {
                 children: [
                   Text('${_selected!.claimNumber} (${words(_selected!.status)})', style: AppText.titleMd),
                   const SizedBox(height: AppSpacing.gutterXs),
+                  // Approve pays the amount requested, so the agent sees it here before deciding.
+                  Text('Amount requested: ${peso(_selected!.amountRequested)}', style: AppText.bodyMd),
                   Text(_selected!.description, style: AppText.bodyMd),
                   const SizedBox(height: AppSpacing.gutterSm),
                   TextField(

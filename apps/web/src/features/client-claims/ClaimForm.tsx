@@ -1,5 +1,6 @@
 import { useEffect, useState, type ChangeEvent, type FormEvent } from 'react';
 import { api, ApiError } from '../../shared/api/client';
+import { useLeaveGuard } from '../../shared/navigation';
 import { words } from '../../shared/ui/words';
 import type { ClaimItem } from './ClaimsPage';
 
@@ -59,6 +60,10 @@ export function ClaimForm({
   const [formError, setFormError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // What was last saved (or loaded), to tell whether leaving the page would lose anything.
+  const [saved, setSaved] = useState(() => ({ amountRequested, description, docs: docs.length }));
+  const dirty = amountRequested !== saved.amountRequested || description !== saved.description || docs.length !== saved.docs;
+  useLeaveGuard(dirty ? 'Leave this page? The claim you typed is not saved. Save a draft to finish it later.' : null);
 
   // The policy list can arrive after the form first renders.
   useEffect(() => {
@@ -134,6 +139,7 @@ export function ClaimForm({
     if (p) return setFormError(p);
     void run(async () => {
       onSaved(await save());
+      setSaved({ amountRequested, description, docs: docs.length });
       setNotice('Draft saved. You can come back to it from your claims list.');
     });
   };

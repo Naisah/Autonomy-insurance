@@ -90,7 +90,9 @@ class _ChatViewState extends State<ChatView> {
 
   Widget _messages(ChatController c) {
     if (c.loading && c.items.isEmpty) return const Center(child: CircularProgressIndicator());
-    if (c.error != null && c.items.isEmpty) return StateView(title: 'Something went wrong', message: c.error!);
+    if (c.error != null && c.items.isEmpty) {
+      return StateView(title: 'Something went wrong', message: c.error!, actionLabel: 'Try again', onAction: c.retry);
+    }
     if (c.items.isEmpty) return const StateView(title: 'No messages yet', message: 'Say hello to start the conversation.');
     final list = c.items.reversed.toList();
     return Semantics(

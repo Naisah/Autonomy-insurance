@@ -165,7 +165,7 @@ export default function AgentChatsPage() {
                     >
                       <span className="min-w-0">
                         <span className="block font-title text-title-md text-on-surface-strong">{c.client.fullName}</span>
-                        <span className="block truncate font-body text-body-sm text-on-surface-muted">{c.lastMessage?.body ?? 'No messages yet'}</span>
+                        <span className="block truncate font-body text-body-sm text-on-surface-muted">{!c.lastMessage ? 'No messages yet' : c.lastMessage.body.trim() || (c.lastMessage.attachment ? `File: ${c.lastMessage.attachment.fileName}` : '')}</span>
                         {c.openEscalation && <span className="mt-gutter-xs inline-block rounded-full bg-warning px-gutter-sm font-label text-label-sm text-on-warning">Escalated</span>}
                       </span>
                       <span className="flex shrink-0 flex-col items-end gap-gutter-xs">

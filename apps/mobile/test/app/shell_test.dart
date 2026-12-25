@@ -53,6 +53,19 @@ List<String> tabLabels(WidgetTester tester) =>
     tester.widgetList<NavigationDestination>(find.byType(NavigationDestination)).map((d) => d.label).toList();
 
 void main() {
+  // Found on the emulator: back on the Claims tab closed the app.
+  testWidgets('back on another tab goes to the first tab', (tester) async {
+    await pump(tester, FakeGateway(user: agent), stored: tokens('t'));
+    final labels = tabLabels(tester);
+    await tester.tap(find.text(labels.last).last);
+    await tester.pumpAndSettle();
+    expect(tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex, labels.length - 1);
+    final handled = await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(handled, isTrue);
+    expect(tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex, 0);
+  });
+
   testWidgets('client tabs match the role, with the waiting banner', (tester) async {
     await pump(tester, FakeGateway(user: client), stored: tokens('t'));
     expect(tabLabels(tester), ['Home', 'Chat', 'Estimate', 'Claims', 'Profile']);

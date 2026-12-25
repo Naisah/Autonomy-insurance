@@ -1,6 +1,7 @@
 import type { FastifyPluginAsync, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { AppError } from '../../shared/errors.js';
+import { deliverDirectoryNow } from '../directory/routes.js';
 import { verifyAccessToken } from '../jwks/keys.js';
 import { verifyServiceToken } from '../service-token/token.js';
 import { PASSWORD_HINT, hashPassword, isStrongPassword, verifyPassword } from '../login/password.js';
@@ -115,6 +116,13 @@ async function checkParent(store: AccountsStore, role: Role, reportsTo: string |
 }
 
 const routes: FastifyPluginAsync = async (app) => {
+  // A change here (new account, client limit, availability) reaches core-api's copy before the
+  // reply, so the screen that reloads right after shows it. With the 1 s poll, the manager's
+  // reports showed the old limit after Save.
+  app.addHook('onSend', async (req, reply, payload) => {
+    if (req.method !== 'GET' && reply.statusCode < 300) await deliverDirectoryNow();
+    return payload;
+  });
   app.get('/users', async (req, reply) => {
     const caller = await authenticateReady(req);
     if (caller.role !== 'Admin' && caller.role !== 'Manager') throw new AppError('FORBIDDEN', 'Not allowed');

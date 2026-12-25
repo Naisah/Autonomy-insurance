@@ -38,8 +38,10 @@ class _ClaimsScreenState extends State<ClaimsScreen> {
     super.dispose();
   }
 
-  Future<void> _load() async {
-    setState(() => _failed = false);
+  /// [quiet]: a refresh after an action. When it fails (no network), the list on screen stays and
+  /// the action's own message shows; it used to swap the whole screen for "Could not load claims".
+  Future<void> _load({bool quiet = false}) async {
+    if (!quiet) setState(() => _failed = false);
     try {
       final rows = await widget.api.list();
       if (!mounted) return;
@@ -50,7 +52,7 @@ class _ClaimsScreenState extends State<ClaimsScreen> {
         if (open != null) _selected = rows.where((r) => r.id == open.id).firstOrNull ?? open;
       });
     } catch (_) {
-      if (mounted) setState(() => _failed = true);
+      if (mounted && !(quiet && _items != null)) setState(() => _failed = true);
     }
   }
 
@@ -74,7 +76,7 @@ class _ClaimsScreenState extends State<ClaimsScreen> {
     } finally {
       if (mounted) setState(() => _replying = false);
     }
-    await _load();
+    await _load(quiet: true);
   }
 
   void _say(String text) => ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text(text)));
@@ -116,35 +118,53 @@ class _ClaimsScreenState extends State<ClaimsScreen> {
       );
       return;
     }
-    final form = await showDialog<_ClaimForm>(
-      context: context,
-      builder: (_) => _FileClaimDialog(policies: policies, draft: draft, files: widget.files ?? DeviceFileSource()),
-    );
-    if (form == null) return;
-    try {
-      final saved = await widget.api.saveDraft(
-        id: draft?.id,
-        policyId: form.policyId,
-        claimType: form.claimType,
-        eventDate: form.eventDate,
-        amountRequested: form.amount,
-        description: form.description,
-        docs: form.docs,
+    // When saving fails (no network, or the server refuses), the form opens again with what the
+    // client typed. It used to close for good, so a dropped connection during Submit lost the claim.
+    _ClaimForm? entered;
+    while (mounted) {
+      final form = await showDialog<_ClaimForm>(
+        context: context,
+        builder: (_) => _FileClaimDialog(policies: policies, draft: draft, entered: entered, files: widget.files ?? DeviceFileSource()),
       );
-      if (form.submit) {
-        final filed = await widget.api.submit(saved.id);
-        _say(filed.claimNumber == null ? 'Claim submitted.' : 'Claim ${filed.claimNumber} submitted.');
-        if (mounted) setState(() => _selected = filed);
-      } else {
-        _say('Draft saved. Tap it in the list to continue.');
-        if (mounted) setState(() => _selected = saved);
+      if (form == null) break;
+      entered = form;
+      try {
+        final saved = await widget.api.saveDraft(
+          id: draft?.id,
+          policyId: form.policyId,
+          claimType: form.claimType,
+          eventDate: form.eventDate,
+          amountRequested: form.amount,
+          description: form.description,
+          docs: form.docs,
+        );
+        // Saved: a retry after a failed submit continues this draft and its uploaded documents.
+        draft = saved;
+        entered = (
+          policyId: form.policyId,
+          claimType: form.claimType,
+          eventDate: form.eventDate,
+          amount: form.amount,
+          description: form.description,
+          docs: saved.documents,
+          submit: form.submit,
+        );
+        if (form.submit) {
+          final filed = await widget.api.submit(saved.id);
+          _say(filed.claimNumber == null ? 'Claim submitted.' : 'Claim ${filed.claimNumber} submitted.');
+          if (mounted) setState(() => _selected = filed);
+        } else {
+          _say('Draft saved. Tap it in the list to continue.');
+          if (mounted) setState(() => _selected = saved);
+        }
+        break;
+      } on ClaimRefused catch (e) {
+        _say(e.message);
+      } catch (_) {
+        _say(form.submit ? 'Could not file the claim. Check your connection and try again.' : 'Could not save the draft. Check your connection and try again.');
       }
-    } on ClaimRefused catch (e) {
-      _say(e.message);
-    } catch (_) {
-      _say(form.submit ? 'Could not file the claim. Please try again.' : 'Could not save the draft. Please try again.');
     }
-    await _load();
+    await _load(quiet: true);
   }
 
   @override
@@ -278,32 +298,52 @@ const _mimeByExt = {'jpg': 'image/jpeg', 'jpeg': 'image/jpeg', 'png': 'image/png
 /// Submit. Save draft keeps it as a Draft. It owns its text controllers, so they live until the
 /// dialog has closed.
 class _FileClaimDialog extends StatefulWidget {
-  const _FileClaimDialog({required this.policies, required this.files, this.draft});
+  const _FileClaimDialog({required this.policies, required this.files, this.draft, this.entered});
   final List<ClaimPolicy> policies;
   final FileSource files;
   final ClaimSummary? draft;
+
+  /// What the client typed before a save that failed; it wins over [draft].
+  final _ClaimForm? entered;
 
   @override
   State<_FileClaimDialog> createState() => _FileClaimDialogState();
 }
 
 class _FileClaimDialogState extends State<_FileClaimDialog> {
-  late final _amount = TextEditingController(text: widget.draft == null ? '' : _plain(widget.draft!.amountRequested));
-  late final _description = TextEditingController(text: widget.draft?.description ?? '');
+  late final _amount = TextEditingController(
+    text: widget.entered != null ? _plain(widget.entered!.amount.toStringAsFixed(2)) : widget.draft == null ? '' : _plain(widget.draft!.amountRequested),
+  );
+  late final _description = TextEditingController(text: widget.entered?.description ?? widget.draft?.description ?? '');
   // A new claim offers active policies; a draft keeps its own policy even if it has lapsed since.
   late final List<ClaimPolicy> _choices = [
     for (final p in widget.policies)
       if (p.status == 'Active' || p.id == widget.draft?.policyId) p,
   ];
-  late String _policyId = widget.draft?.policyId.isNotEmpty == true && _choices.any((p) => p.id == widget.draft!.policyId)
-      ? widget.draft!.policyId
-      : _choices.first.id;
+  late String _policyId = widget.entered != null && _choices.any((p) => p.id == widget.entered!.policyId)
+      ? widget.entered!.policyId
+      : widget.draft?.policyId.isNotEmpty == true && _choices.any((p) => p.id == widget.draft!.policyId)
+          ? widget.draft!.policyId
+          : _choices.first.id;
   bool get _inactive => widget.policies.any((p) => p.id == _policyId && p.status != 'Active');
-  late String _claimType = widget.draft?.claimType ?? 'CriticalIllness';
+  late String _claimType = widget.entered?.claimType ?? widget.draft?.claimType ?? 'CriticalIllness';
   // Spec 02 D1: the client names the event date (not in the future).
-  late DateTime _eventDate = widget.draft?.eventDate.isNotEmpty == true ? DateTime.parse(widget.draft!.eventDate) : DateUtils.dateOnly(DateTime.now());
-  late final List<ClaimDoc> _docs = [...?widget.draft?.documents];
+  late DateTime _eventDate = widget.entered != null
+      ? DateTime.parse(widget.entered!.eventDate)
+      : widget.draft?.eventDate.isNotEmpty == true
+          ? DateTime.parse(widget.draft!.eventDate)
+          : DateUtils.dateOnly(DateTime.now());
+  late final List<ClaimDoc> _docs = [...?(widget.entered?.docs ?? widget.draft?.documents)];
   bool _review = false;
+
+  @override
+  void initState() {
+    super.initState();
+    // The starting values, to tell whether the back button would lose anything.
+    _startAmount = _amount.text;
+    _startDescription = _description.text;
+    _startDocs = _docs.length;
+  }
   String? _amountError;
   String? _descError;
   String? _docError;
@@ -392,7 +432,14 @@ class _FileClaimDialogState extends State<_FileClaimDialog> {
   /// visible above the buttons (seen on the emulator). The buttons stay at the bottom, above the
   /// keyboard, and the fields scroll.
   Widget _page({required String title, required Widget body, required List<Widget> actions}) => Dialog.fullscreen(
-        child: Scaffold(
+        // The phone's back button closed the form at once, losing what was typed, and on the review
+        // step it closed the whole form instead of going back to the fields.
+        child: PopScope(
+          canPop: false,
+          onPopInvokedWithResult: (didPop, _) {
+            if (!didPop) _onBack();
+          },
+          child: Scaffold(
           appBar: AppBar(title: Text(title), automaticallyImplyLeading: false),
           body: SingleChildScrollView(padding: const EdgeInsets.all(AppSpacing.gutterMd), child: body),
           bottomNavigationBar: SafeArea(
@@ -402,7 +449,37 @@ class _FileClaimDialogState extends State<_FileClaimDialog> {
             ),
           ),
         ),
+        ),
       );
+
+  late final String _startAmount;
+  late final String _startDescription;
+  late final int _startDocs;
+  bool get _dirty => _amount.text != _startAmount || _description.text != _startDescription || _docs.length != _startDocs;
+
+  Future<void> _onBack() async {
+    if (_review) {
+      setState(() => _review = false);
+      return;
+    }
+    final navigator = Navigator.of(context);
+    if (!_dirty) {
+      navigator.pop();
+      return;
+    }
+    final discard = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Discard this claim?'),
+        content: const Text('What you typed is not saved. Save a draft to finish it later.'),
+        actions: [
+          TextButton(key: const Key('claim-keep-editing'), onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Keep editing')),
+          FilledButton(key: const Key('claim-discard'), onPressed: () => Navigator.of(ctx).pop(true), child: const Text('Discard')),
+        ],
+      ),
+    );
+    if (discard == true && mounted) navigator.pop();
+  }
 
   @override
   Widget build(BuildContext context) {

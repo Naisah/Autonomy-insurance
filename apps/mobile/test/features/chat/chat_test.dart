@@ -28,7 +28,34 @@ Future<void> type(WidgetTester tester, String text) async {
   await tester.pumpAndSettle();
 }
 
+/// History fails while [down] is true (no network when the chat was opened).
+class _DownRest extends FakeRest {
+  _DownRest() : super(rows: [row], pages: [HistoryPage([msg('m1', 'Hello Ana', minute: 1)], false)]);
+  bool down = true;
+  @override
+  Future<HistoryPage> history(String conversationId, {String? before}) async {
+    if (down) throw Exception('no network');
+    return super.history(conversationId, before: before);
+  }
+}
+
 void main() {
+  // Found on the emulator: a chat opened with no network stayed on "Something went wrong" after
+  // the network came back, with no way to retry short of closing the screen.
+  testWidgets('history that failed loads with Try again, and by itself once the socket connects', (tester) async {
+    final rest = _DownRest();
+    final t = await pumpChat(tester, rest: rest, online: false);
+    expect(find.text("We couldn't load your messages."), findsOneWidget);
+    await tester.tap(find.text('Try again'));
+    await tester.pumpAndSettle();
+    expect(find.text("We couldn't load your messages."), findsOneWidget);
+
+    rest.down = false;
+    t.goOnline();
+    await tester.pumpAndSettle();
+    expect(find.text('Hello Ana'), findsOneWidget);
+  });
+
   testWidgets('waiting client: input disabled with the waiting text, no chat is opened', (tester) async {
     final rest = FakeRest(rows: [row]);
     await pumpChat(tester, rest: rest, user: waiting);

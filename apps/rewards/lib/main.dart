@@ -128,7 +128,13 @@ class _AutonomyRewardsAppState extends State<AutonomyRewardsApp> with WidgetsBin
             case RewardsAuthState.nonClient:
               return ClientOnlyScreen(onBack: _session.signOutLocally);
             case RewardsAuthState.signedIn:
-              return Scaffold(
+              // Back on the Status tab closed the app; it now goes to Home first.
+              return PopScope(
+                canPop: _tab == 0,
+                onPopInvokedWithResult: (didPop, _) {
+                  if (!didPop) setState(() => _tab = 0);
+                },
+                child: Scaffold(
                 appBar: AppBar(
                   title: const Text('Autonomy Rewards'),
                   actions: [
@@ -147,6 +153,7 @@ class _AutonomyRewardsAppState extends State<AutonomyRewardsApp> with WidgetsBin
                     NavigationDestination(icon: Icon(Icons.directions_walk), label: 'Home'),
                     NavigationDestination(icon: Icon(Icons.emoji_events_outlined), label: 'Status'),
                   ],
+                ),
                 ),
               );
           }
