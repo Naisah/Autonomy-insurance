@@ -225,16 +225,17 @@ describe('accounts: /users and change-password', () => {
 
   describe('deactivation', () => {
     it('stops a deactivated user logging in and kills their sessions', async () => {
-      const headers = await token(agent);
+      // Olga has no clients, so she can be deactivated.
+      const headers = await token(otherAgent);
       const res = await app.inject({
         method: 'PATCH',
-        url: `/users/${agent.id}`,
+        url: `/users/${otherAgent.id}`,
         headers: await token(admin),
         payload: { status: 'Deactivated' },
       });
       expect(res.statusCode).toBe(200);
       expect(res.json().status).toBe('Deactivated');
-      const login = await signIn(agent);
+      const login = await signIn(otherAgent);
       expect(login.statusCode).toBe(401);
       expect(login.json().error.message).toBe('Email or password is incorrect');
       expect((await app.inject({ method: 'GET', url: '/auth/me', headers })).statusCode).toBe(401);
@@ -245,6 +246,18 @@ describe('accounts: /users and change-password', () => {
       const login = await signIn(otherAgent, PW);
       expect(login.statusCode).toBe(401);
       expect(login.json().accessToken).toBeUndefined();
+    });
+
+    it('refuses to deactivate an agent who still has clients, or a manager who still has agents', async () => {
+      const h = await token(admin);
+      const a = await app.inject({ method: 'PATCH', url: `/users/${agent.id}`, headers: h, payload: { status: 'Deactivated' } });
+      expect(a.statusCode).toBe(409);
+      expect(a.json().error.message).toBe("Move Al Agent's clients to another agent before deactivating them");
+      const m = await app.inject({ method: 'PATCH', url: `/users/${mgr.id}`, headers: h, payload: { status: 'Deactivated' } });
+      expect(m.statusCode).toBe(409);
+      expect(m.json().error.message).toBe("Move Mia Manager's agents to another manager before deactivating them");
+      expect(store.users.find((u) => u.id === agent.id)!.status).toBe('Active');
+      expect(store.users.find((u) => u.id === mgr.id)!.status).toBe('Active');
     });
 
     it('does not let an Admin deactivate themselves', async () => {

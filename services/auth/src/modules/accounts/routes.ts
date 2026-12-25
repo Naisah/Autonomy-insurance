@@ -221,6 +221,17 @@ const routes: FastifyPluginAsync = async (app) => {
     }
     if (body.status !== undefined) {
       if (body.status === 'Deactivated' && id === caller.id) throw new AppError('INVALID_STATE', 'You cannot deactivate your own account');
+      // A deactivated agent cannot sign in, so their clients would be left with nobody to answer
+      // them and would never go back to the waiting queue; a manager's agents would be left with
+      // no manager. Moving them first keeps every client and agent with someone active.
+      if (body.status === 'Deactivated' && target.status !== 'Deactivated' && target.clientCount > 0) {
+        if (target.role === 'Agent') {
+          throw new AppError('INVALID_STATE', `Move ${target.fullName}'s clients to another agent before deactivating them`);
+        }
+        if (target.role === 'Manager') {
+          throw new AppError('INVALID_STATE', `Move ${target.fullName}'s agents to another manager before deactivating them`);
+        }
+      }
       patch.status = body.status;
     }
 
