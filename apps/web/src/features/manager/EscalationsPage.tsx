@@ -105,7 +105,8 @@ export function EscalationsView() {
 
       <div className="grid gap-gutter-lg lg:grid-cols-[minmax(300px,1fr)_2fr]">
         <section className="rounded bg-surface-card p-gutter-md shadow-sm">
-          <div className="flex items-center justify-between gap-gutter-sm">
+          {/* flex-wrap: at 320 px the heading and the two filters did not fit on one line. */}
+          <div className="flex flex-wrap items-center justify-between gap-gutter-sm">
             <h2 className="font-title text-title-lg text-on-surface-strong">Escalation queue</h2>
             <div role="radiogroup" aria-label="Status" className="flex gap-gutter-xs">
               {(['Open', 'Resolved'] as const).map((s) => (
