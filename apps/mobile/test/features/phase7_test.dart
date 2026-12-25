@@ -32,6 +32,7 @@ class _FakeClaimsApi implements ClaimsApi {
   final submitted = <String>[];
   final replies = <String>[];
   String? refuseReply;
+  int offlineSubmits = 0;
 
   @override
   Future<List<ClaimPolicy>> policies() async => owned;
@@ -82,6 +83,10 @@ class _FakeClaimsApi implements ClaimsApi {
 
   @override
   Future<ClaimSummary> submit(String id) async {
+    if (offlineSubmits > 0) {
+      offlineSubmits--;
+      throw Exception('connection lost');
+    }
     submitted.add(id);
     return ClaimSummary(id: id, claimNumber: 'CLM-1002', policyNumber: 'POL-1001', claimType: 'Disability', amountRequested: '25000.00', description: 'Hospital stay', status: 'Submitted');
   }
@@ -270,7 +275,9 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('claim-submit')));
     await tester.pumpAndSettle();
-    expect(find.text('Amount is above the coverage'), findsOneWidget);
+    // The form opens again with the entries, so the message shows on both screens.
+    expect(find.text('Amount is above the coverage'), findsWidgets);
+    expect(find.text('9000000'), findsOneWidget);
   });
 
   testWidgets('save a draft with documents, then continue it: only new documents are sent', (tester) async {
@@ -389,5 +396,64 @@ void main() {
     await tester.tap(find.byKey(const Key('file-claim-btn')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('claim-amount')), findsOneWidget);
+  });
+
+  // Guards a dropped connection during Submit losing the claim: the form closed for good. Now it
+  // opens again with what was typed, and the retry submits the draft that was already saved.
+  testWidgets('file a claim: a failed submit opens the form again with the entries', (tester) async {
+    final api = _FakeClaimsApi()..offlineSubmits = 1;
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: ClaimsScreen(api: api))));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('file-claim-btn')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('claim-amount')), '2500.50');
+    await tester.enterText(find.byKey(const Key('claim-description')), 'Hospital stay');
+    await tester.tap(find.byKey(const Key('claim-review')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('claim-submit')));
+    await tester.pumpAndSettle();
+    expect(find.text('Could not file the claim. Check your connection and try again.'), findsWidgets);
+    expect(find.text('2500.50'), findsOneWidget);
+    expect(find.text('Hospital stay'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('claim-review')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('claim-submit')));
+    await tester.pumpAndSettle();
+    expect(api.submitted, ['c2']);
+    expect(api.saves.map((s) => s.id), [null, 'c2']); // the retry continues the saved draft
+    expect(find.byKey(const Key('claim-amount')), findsNothing);
+  });
+
+  // Guards the phone's back button closing the form at once, losing what was typed, and closing the
+  // whole form from the review step.
+  testWidgets('file a claim: back goes from review to the fields, and asks before discarding', (tester) async {
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: ClaimsScreen(api: _FakeClaimsApi()))));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('file-claim-btn')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('claim-amount')), '2500');
+    await tester.enterText(find.byKey(const Key('claim-description')), 'Hospital stay');
+    await tester.tap(find.byKey(const Key('claim-review')));
+    await tester.pumpAndSettle();
+    expect(find.text('4. Review your claim'), findsOneWidget);
+
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('2500'), findsOneWidget);
+
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('Discard this claim?'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('claim-keep-editing')));
+    await tester.pumpAndSettle();
+    expect(find.text('Hospital stay'), findsOneWidget);
+
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('claim-discard')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('claim-amount')), findsNothing);
+    expect(find.byType(ClaimsScreen), findsOneWidget);
   });
 }
