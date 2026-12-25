@@ -12,6 +12,7 @@ import { fileURLToPath } from 'node:url';
 import type { FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { loadContract, parseContract, routesWithoutRoles, type ContractOperation } from '../../src/access/contract.js';
+import { reachable as reachableDb } from '../chat/helpers.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const coreRoot = path.resolve(here, '../..');
@@ -19,13 +20,8 @@ const url = new URL(process.env.TEST_CORE_DATABASE_URL ?? 'postgresql://postgres
 url.pathname = '/autonomy_core_matrix_test';
 const TEST_URL = url.toString();
 
-const reachable = await new Promise<boolean>((resolve) => {
-  const s = net.connect({ host: url.hostname, port: Number(url.port || 5432) });
-  const done = (ok: boolean) => (s.destroy(), resolve(ok));
-  s.setTimeout(1500, () => done(false));
-  s.once('connect', () => done(true));
-  s.once('error', () => done(false));
-});
+// The shared probe retries: one short try sometimes timed out under a full parallel run.
+const reachable = await reachableDb(TEST_URL);
 if (!reachable) console.warn('authorization matrix skipped: Postgres not reachable. Run `docker compose up -d postgres`.');
 
 const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });

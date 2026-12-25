@@ -15,12 +15,19 @@ export function testDbUrl(name: string): string {
   return url.toString();
 }
 
+// Three tries, 3 s each: under a full parallel run one 1.5 s try could time out while Postgres
+// was up, and the database tests were then skipped instead of run (seen in auth's copy).
 export async function reachable(dbUrl: string): Promise<boolean> {
+  for (let attempt = 0; attempt < 3; attempt++) if (await connectOnce(dbUrl)) return true;
+  return false;
+}
+
+function connectOnce(dbUrl: string): Promise<boolean> {
   const url = new URL(dbUrl);
   return new Promise<boolean>((resolve) => {
     const s = net.connect({ host: url.hostname, port: Number(url.port || 5432) });
     const done = (ok: boolean) => (s.destroy(), resolve(ok));
-    s.setTimeout(1500, () => done(false));
+    s.setTimeout(3000, () => done(false));
     s.once('connect', () => done(true));
     s.once('error', () => done(false));
   });

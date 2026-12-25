@@ -5,7 +5,7 @@ Run from the repository root (stop any running Node dev servers first on Windows
 ```powershell
 .\scripts\demo-reset.ps1
 ```
-This starts Postgres via `docker compose up -d postgres` and runs `npm run db:reset` across `auth`, `core-api`, and `rewards-api` using the seed accounts in [seed-readme.md](seed-readme.md).
+This starts Postgres via `docker compose up -d --wait postgres` (it waits until the database accepts connections) and runs `npm run db:reset` across `auth`, `core-api`, and `rewards-api` using the seed accounts in [seed-readme.md](seed-readme.md).
 
 ## 2. Start Services (separate terminals)
 The services only read `.env` through `--env-file=.env`. Step 4 and a manager's Reassign client need the local service accounts: keep `CORE_SERVICE_SECRET` and `REWARDS_SERVICE_SECRET` in `services/auth/.env` equal to `SERVICE_CLIENT_SECRET` in `services/core-api/.env` and `services/rewards-api/.env` (all `change-me` in the examples), then reset.
@@ -29,12 +29,13 @@ The services only read `.env` through `--env-file=.env`. Step 4 and a manager's 
    - Return to the Client's **Policy** screen and show the extended effective due date (`"Based on your Rewards activity"`).
      Each premium uses the level that applied on its due date. With the seed data, Elena's December premium shows +21 days (November closed at Platinum), and the level reached today shows on the January premium (Gold: Jan 1 becomes Jan 15). Point at January to show the new level.
 5. **Claims**:
-   - Client files a claim on `/client/claims`: policy, details, an optional document (name and size only), **Save draft**, then **Review claim** and **Submit claim**. Pick the event date (not in the future) and an amount up to the coverage, with at most 2 decimals.
+   - Client files a claim on `/client/claims`: policy, details, an optional document (name and size only), **Save draft**, then **Review claim** and **Submit claim**. Pick an event date that is not in the future and not before the policy started (Elena's policy started Nov 1, 2026), and an amount up to the coverage, with at most 2 decimals. If the connection drops while submitting on the phone, the form opens again with what was typed.
    - Agent reviews on `/agent/claims` (note: zero reward fields or payout date shown to the agent) and approves it.
    - Client sees the computed `payoutDueDate` on their claim details.
 6. **Manager & Admin**:
    - Agent escalates a chat; the client sees "A manager has been added to this chat" (the reason stays between agent and manager). Manager views `/manager`, resolves or reassigns the client within the team.
    - Admin opens `/admin`, creates a new Agent account (temporary password shown once), and updates `standardProcessingDays`.
+   - Saving an agent's client limit, or moving a client, re-runs assignment, so Rico (waiting) gets an agent. Reset the demo data afterwards if Rico should still be waiting.
 
 ## 4. Smoke Test Before the Talk (T110)
 With the four services from section 2 running on freshly reset data, run the browser smoke flows for every role from `apps/web`:

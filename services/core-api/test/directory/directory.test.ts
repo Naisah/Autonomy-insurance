@@ -2,11 +2,11 @@
 // Skips (not fails) without Postgres. Uses its own database, autonomy_core_directory_test.
 import { execSync } from 'node:child_process';
 import { generateKeyPairSync, sign, type KeyObject } from 'node:crypto';
-import net from 'node:net';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { reachable as reachableDb } from '../chat/helpers.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const coreRoot = path.resolve(here, '../..');
@@ -14,13 +14,8 @@ const url = new URL(process.env.TEST_CORE_DATABASE_URL ?? 'postgresql://postgres
 url.pathname = '/autonomy_core_directory_test';
 const TEST_URL = url.toString();
 
-const reachable = await new Promise<boolean>((resolve) => {
-  const s = net.connect({ host: url.hostname, port: Number(url.port || 5432) });
-  const done = (ok: boolean) => (s.destroy(), resolve(ok));
-  s.setTimeout(1500, () => done(false));
-  s.once('connect', () => done(true));
-  s.once('error', () => done(false));
-});
+// The shared probe retries: one short try sometimes timed out under a full parallel run.
+const reachable = await reachableDb(TEST_URL);
 if (!reachable) console.warn('directory projection suite skipped: Postgres not reachable. Run `docker compose up -d postgres`.');
 
 // Test keys and tokens, verified through an injected JWKS fetch.

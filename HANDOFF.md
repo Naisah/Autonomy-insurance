@@ -32,7 +32,7 @@ Useful documents in the repo:
 
 ## Still open
 
-- **Testing.** One command runs every suite: `npm test` at the root (PR #71). Docker must be running. As of Dec 25, 2026: auth 125, core-api 180, rewards-api 18, web 117 and mobile 85 tests pass, and the stack smoke test (`$env:E2E_STACK=1; npx playwright test demo-stack` in `apps/web`) passes 7/7. Phone changes are also checked by hand on the emulator, because some phone bugs passed every test.
+- **Testing.** One command runs every suite: `npm test` at the root (PR #71). Docker must be running. As of Dec 25, 2026 (with the hands-on fixes in PR #95): auth 126, core-api 189, rewards-api 20, web 124, mobile 104 and Rewards 22 tests pass, three runs in a row, and the stack smoke test (`$env:E2E_STACK=1; npx playwright test demo-stack` in `apps/web`) passes 7/7. Phone changes are also checked by hand on the emulator, because some phone bugs passed every test.
 - **Chat attachments (T033b).** Built and merged (PRs 76 to 79), on web and phone. PR #65 is the teammate's earlier attempt and is left alone.
 - **FAQ review.** A person must read the 15 files in `services/core-api/knowledge/` and check none of them gives legal or financial advice, then note it in `docs/ai-use-log.md`.
 - **Gemini key.** Without `GEMINI_API_KEY` in `services/core-api/.env`, the AI tab uses the fake provider, which answers straight from the FAQ files. That is fine for testing and the demo. Add a real key only if you want live Gemini answers.

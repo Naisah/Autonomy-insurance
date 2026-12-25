@@ -6,6 +6,8 @@
 //
 // Start Postgres with: docker compose up -d postgres
 import { execSync } from 'node:child_process';
+import fs from 'node:fs';
+import { createRequire } from 'node:module';
 import net from 'node:net';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -18,7 +20,14 @@ export const TEST_DATABASE_URL =
 
 // True when the test database server accepts a TCP connection. The acceptance suite skips
 // itself (with a message) when this is false, so `npm test` works on machines without Docker.
-export function postgresReachable(timeoutMs = 1500): Promise<boolean> {
+// Tries three times, 3 s each: with the whole suite starting at once, one 1.5 s try sometimes
+// timed out while Postgres was up, and 15 to 31 database tests were skipped without a failure.
+export async function postgresReachable(timeoutMs = 3000): Promise<boolean> {
+  for (let attempt = 0; attempt < 3; attempt++) if (await connectOnce(timeoutMs)) return true;
+  return false;
+}
+
+function connectOnce(timeoutMs: number): Promise<boolean> {
   const url = new URL(TEST_DATABASE_URL);
   return new Promise((resolve) => {
     const socket = net.connect({ host: url.hostname, port: Number(url.port || 5432) });
@@ -61,6 +70,33 @@ function run(command: string, env: NodeJS.ProcessEnv = {}): string {
   }
 }
 
+// Five test files call this at once in parallel workers. Each ran `prisma generate`, and on
+// Windows two of them replacing the query engine DLL together failed with EPERM, so a whole
+// file's tests (15 of them) did not run in about one run in three. Generate only when the
+// client is missing or was made from another schema, and try again if the file is busy.
+function generateClientIfStale(): void {
+  const schema = path.join(authRoot, 'prisma', 'schema.prisma');
+  let generated: string | undefined;
+  try {
+    const require = createRequire(path.join(authRoot, 'package.json'));
+    const clientDir = path.join(path.dirname(require.resolve('@prisma/client/package.json')), '..', '..', '.prisma', 'client');
+    generated = fs.readFileSync(path.join(clientDir, 'schema.prisma'), 'utf8');
+  } catch {
+    generated = undefined;
+  }
+  const strip = (text: string) => text.replace(/\r\n/g, '\n');
+  if (generated !== undefined && strip(generated) === strip(fs.readFileSync(schema, 'utf8'))) return;
+  for (let attempt = 1; ; attempt++) {
+    try {
+      run('npx prisma generate');
+      return;
+    } catch (err) {
+      if (attempt >= 3 || !/EPERM|EBUSY/.test((err as Error).message)) throw err;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 2000);
+    }
+  }
+}
+
 // Creates the test database when needed, applies the auth migrations, and points the service
 // at it. Safe to call repeatedly: an existing database and already-applied migrations are
 // left as they are.
@@ -72,9 +108,9 @@ export async function prepareTestDatabase(): Promise<PrismaClientType> {
     throw new Error(`Refusing to run: the test database name must end in _test (got "${database}")`);
   }
 
-  // The Prisma client is generated from services/auth/prisma/schema.prisma. Running generate
-  // here keeps the suite runnable after a clean npm ci.
-  run('npx prisma generate');
+  // The Prisma client is generated from services/auth/prisma/schema.prisma. Generating here
+  // keeps the suite runnable after a clean npm ci.
+  generateClientIfStale();
 
   prismaModule = (await import('@prisma/client')) as PrismaModule;
   const adminUrl = new URL(TEST_DATABASE_URL);
