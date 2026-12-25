@@ -58,6 +58,8 @@ export function ClientClaimsView() {
       ]);
       setClaims(cRes.items);
       setPolicies(pRes.items);
+      // Keep the open claim in step with the list (the agent may have decided it meanwhile).
+      setSelected((cur) => (cur ? (cRes.items.find((i) => i.id === cur.id) ?? cur) : cur));
     } catch (e: unknown) {
       setError(e instanceof ApiError ? e.message : 'Something went wrong');
     }
@@ -83,6 +85,7 @@ export function ClientClaimsView() {
       await load();
     } catch (e: unknown) {
       setError(e instanceof ApiError ? e.message : 'Something went wrong');
+      await load();
     } finally {
       setBusy(false);
     }

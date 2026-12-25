@@ -188,6 +188,26 @@ describe('chat view', () => {
     expect(calls.some((u) => u.includes(`before=${msg(31).id}`))).toBe(true);
   });
 
+  // Guards repeated requests for the same page while one is on its way (scroll events fire many
+  // times near the top), and a failed page being an unhandled rejection with nothing on screen.
+  it('asks for one older page at a time, and says when it fails', async () => {
+    history = [{ items: [msg(32), msg(31)], hasMore: true }];
+    render(<ChatView conversationId="c1" me={me} />);
+    await screen.findByText('m31');
+    const fetchMock = vi.mocked(fetch);
+    fetchMock.mockImplementation(async (url) => {
+      calls.push(String(url));
+      if (String(url).includes('before=')) throw new TypeError('Failed to fetch');
+      return new Response(null, { status: 204 });
+    });
+    const older = screen.getByRole('button', { name: 'Load older messages' });
+    fireEvent.click(older);
+    fireEvent.click(older);
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
+    expect(calls.filter((u) => u.includes('before='))).toHaveLength(1);
+    expect(screen.getByText('m31')).toBeInTheDocument();
+  });
+
   it('marks the newest message from the other side as read', async () => {
     render(<ChatView conversationId="c1" me={me} />);
     await screen.findByText('m2');
