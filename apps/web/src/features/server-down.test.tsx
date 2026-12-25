@@ -2,6 +2,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { api, ApiError, OFFLINE_MESSAGE } from '../shared/api/client';
+import { AccountsView } from './admin/AccountsPage';
 import { AdminView } from './admin/AdminPage';
 import { AgentClaimsView } from './agent-claims/AgentClaimsPage';
 import { ClientClaimsView } from './client-claims/ClaimsPage';
@@ -15,7 +16,7 @@ beforeEach(() => {
     vi.fn(async (url: string) => {
       if (down) throw new TypeError('Failed to fetch');
       const path = new URL(url).pathname;
-      const body = path === '/claims' || path === '/policies' ? { items: [] } : {};
+      const body = path === '/claims' || path === '/policies' || path === '/users' ? { items: [] } : {};
       return new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } });
     }),
   );
@@ -64,5 +65,19 @@ describe('server down', () => {
     render(<AdminView />);
     expect(await screen.findByText(/Could not load the current settings/)).toBeInTheDocument();
     await waitFor(() => expect(screen.getByRole('button', { name: 'Save settings' })).toBeDisabled());
+  });
+
+  it('admin: says the manager list did not load, instead of a greyed-out Create account', async () => {
+    render(<AdminView />);
+    expect(await screen.findByText(/Couldn't load the list of managers/)).toBeInTheDocument();
+  });
+
+  it('admin accounts: says the agent and manager lists did not load, and Retry loads them', async () => {
+    render(<AccountsView />);
+    expect(await screen.findByText(/Couldn't load the agent and manager lists/)).toBeInTheDocument();
+    down = false;
+    const retries = screen.getAllByRole('button', { name: /retry|try again/i });
+    fireEvent.click(retries[retries.length - 1]!);
+    await waitFor(() => expect(screen.queryByText(/Couldn't load the agent and manager lists/)).not.toBeInTheDocument());
   });
 });

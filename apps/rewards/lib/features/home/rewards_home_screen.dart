@@ -163,6 +163,21 @@ class _RewardsHomeScreenState extends State<RewardsHomeScreen> {
   @override
   Widget build(BuildContext context) {
     if (_loading) return const Center(child: CircularProgressIndicator());
+    // With nothing loaded, the screen used to show Bronze, 0 steps and 0 points this month, with
+    // a small error under the steps box: it read as the person's real total. Now it says it could
+    // not load, like Status does. A refresh that fails keeps what was already on screen.
+    if (_today == null || _summary == null) {
+      return Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(_error ?? 'Could not load steps.', key: const Key('home-load-error')),
+            const SizedBox(height: AppSpacing.gutterSm),
+            OutlinedButton(key: const Key('home-retry'), onPressed: _load, child: const Text('Try again')),
+          ],
+        ),
+      );
+    }
     final today = _today;
     final summary = _summary;
     final status = summary?.status ?? 'Bronze';

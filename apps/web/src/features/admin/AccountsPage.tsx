@@ -245,6 +245,8 @@ export function AccountsView() {
   const [search, setSearch] = useState('');
   const [rows, setRows] = useState<Account[] | null>(null);
   const [staff, setStaff] = useState<{ agents: Account[]; managers: Account[]; clients: Account[] }>({ agents: [], managers: [], clients: [] });
+  // A failed load left both panels with empty lists and nothing saying why.
+  const [staffFailed, setStaffFailed] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
 
@@ -275,8 +277,10 @@ export function AccountsView() {
         (api('get', '/users?role=Client&status=Active&limit=100') as Promise<{ items: Account[] }>).catch(() => ({ items: [] })),
       ])) as Array<{ items: Account[] }>;
       setStaff({ agents: a!.items, managers: m!.items, clients: c!.items });
+      setStaffFailed(false);
     } catch {
       setStaff({ agents: [], managers: [], clients: [] });
+      setStaffFailed(true);
     }
   }, []);
 
@@ -413,6 +417,7 @@ export function AccountsView() {
         </div>
 
         <aside className="flex flex-col gap-gutter-md">
+          {staffFailed && <ErrorBanner message="Couldn't load the agent and manager lists." onRetry={() => void loadStaff()} />}
           <AssignPanel agents={staff.agents} managers={staff.managers} onSaved={refresh} />
           <MoveClientPanel clients={staff.clients} agents={staff.agents} onSaved={refresh} />
           <p className="rounded bg-secondary-container p-gutter-md font-body text-body-sm text-on-secondary-container">

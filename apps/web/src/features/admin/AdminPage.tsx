@@ -24,6 +24,8 @@ export function AdminView() {
   const [email, setEmail] = useState('');
   const [role, setRole] = useState<'Agent' | 'Manager'>('Agent');
   const [managers, setManagers] = useState<Manager[]>([]);
+  // Without the list, Create account stayed greyed out for an Agent with nothing saying why.
+  const [managersFailed, setManagersFailed] = useState(false);
   const [managerId, setManagerId] = useState('');
   const [tempPassword, setTempPassword] = useState<string | null>(null);
   const [standardDays, setStandardDays] = useState('7');
@@ -52,15 +54,23 @@ export function AdminView() {
       });
   };
 
-  useEffect(() => {
-    loadSettings();
-    // An Agent must report to an active Manager (auth checkParent).
+  // An Agent must report to an active Manager (auth checkParent).
+  const loadManagers = () => {
+    setManagersFailed(false);
     (api('get', '/users?role=Manager&status=Active') as Promise<{ items: Manager[] }>)
       .then((r) => {
         setManagers(r.items);
         setManagerId((cur) => cur || r.items[0]?.id || '');
       })
-      .catch(() => setManagers([]));
+      .catch(() => {
+        setManagers([]);
+        setManagersFailed(true);
+      });
+  };
+
+  useEffect(() => {
+    loadSettings();
+    loadManagers();
   }, []);
 
   const createAccount = async (e: FormEvent) => {
@@ -134,6 +144,11 @@ export function AdminView() {
             <option value="Agent">Agent</option>
             <option value="Manager">Manager</option>
           </select>
+          {role === 'Agent' && managersFailed && (
+            <div className="sm:col-span-3">
+              <ErrorBanner message="Couldn't load the list of managers, so a new agent can't be given one yet." onRetry={loadManagers} />
+            </div>
+          )}
           {role === 'Agent' && (
             <select aria-label="Manager" value={managerId} onChange={(e) => setManagerId(e.target.value)} className="rounded-sm border border-outline bg-surface px-gutter-sm py-gutter-xs">
               {managers.map((m) => (

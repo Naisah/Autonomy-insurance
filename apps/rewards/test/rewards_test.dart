@@ -303,6 +303,26 @@ void main() {
     expect(find.text('This week'), findsNothing);
   });
 
+  testWidgets('home: a failed first load offers Try again instead of a zero total', (tester) async {
+    final api = _FakeRewardsApi()
+      ..summaryFails = true
+      ..currentSummary = const RewardSummary(
+        period: '2026-12', points: 420, status: 'Gold', nextLevel: 'Platinum',
+        pointsToNextLevel: 180, todayPoints: 0, syncStatus: 'Synced',
+      );
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: RewardsHomeScreen(api: api))));
+    await tester.pumpAndSettle();
+    expect(find.text('Could not load steps.'), findsOneWidget);
+    expect(find.byKey(const Key('today-steps')), findsNothing);
+    expect(find.text('Bronze'), findsNothing);
+
+    api.summaryFails = false;
+    await tester.tap(find.byKey(const Key('home-retry')));
+    await tester.pumpAndSettle();
+    expect(find.text('Gold'), findsOneWidget);
+    expect(find.textContaining('420 pts this month'), findsOneWidget);
+  });
+
   testWidgets('T103: status screen shows Bronze when empty, effect text, and sync chip', (tester) async {
     final api = _FakeRewardsApi();
     await tester.pumpWidget(MaterialApp(home: Scaffold(body: RewardsStatusScreen(api: api))));
