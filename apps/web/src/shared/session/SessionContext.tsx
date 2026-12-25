@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { api, onSessionExpired, refreshSession, setAccessToken } from '../api/client';
 import { navigate } from '../navigation';
 import type { Role } from './roles';
@@ -46,6 +46,21 @@ function restoreOnce(): Promise<SessionUser | null | undefined> {
   return restoring;
 }
 
+// Other tabs of the same browser share the refresh cookie but each keeps its own access token.
+// Signing out in one tab left the others working (a claim could still be filed) until that token
+// ran out, and signing in as someone else left them showing the first person. Tabs now tell each
+// other, and the rest go to the sign-in page.
+type TabMessage = ({ kind: 'signed-out' } | { kind: 'signed-in'; userId: string }) & { tab: string };
+const CHANNEL = 'autonomy-session';
+// A tab hears its own messages on its listening channel, so each message says which tab sent it.
+const THIS_TAB = Math.random().toString(36).slice(2);
+function tellOtherTabs(message: { kind: 'signed-out' } | { kind: 'signed-in'; userId: string }): void {
+  if (typeof BroadcastChannel === 'undefined') return;
+  const channel = new BroadcastChannel(CHANNEL);
+  channel.postMessage({ ...message, tab: THIS_TAB });
+  channel.close();
+}
+
 // For tests: forget the restore of the previous page load.
 export function resetSessionRestore(): void {
   restoring = null;
@@ -53,6 +68,8 @@ export function resetSessionRestore(): void {
 
 export function SessionProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<SessionState>({ status: 'loading' });
+  const current = useRef(state);
+  current.current = state;
 
   // On load: the refresh cookie may still be valid, so try one refresh and load the user.
   useEffect(() => {
@@ -74,9 +91,25 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     [],
   );
 
+  useEffect(() => {
+    if (typeof BroadcastChannel === 'undefined') return;
+    const channel = new BroadcastChannel(CHANNEL);
+    channel.onmessage = (e: MessageEvent<TabMessage>) => {
+      if (e.data.tab === THIS_TAB) return;
+      const s = current.current;
+      const sameUser = e.data.kind === 'signed-in' && s.status === 'signed-in' && s.user.id === e.data.userId;
+      if (sameUser || s.status === 'signed-out') return;
+      setAccessToken(null);
+      setState({ status: 'signed-out' });
+      navigate('/login', { replace: true });
+    };
+    return () => channel.close();
+  }, []);
+
   const signIn = useCallback((result: { accessToken: string; user: SessionUser }) => {
     setAccessToken(result.accessToken);
     setState({ status: 'signed-in', user: result.user });
+    tellOtherTabs({ kind: 'signed-in', userId: result.user.id });
   }, []);
 
   const signOut = useCallback(async () => {
@@ -87,6 +120,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     }
     setAccessToken(null);
     setState({ status: 'signed-out' });
+    tellOtherTabs({ kind: 'signed-out' });
     navigate('/login', { replace: true });
   }, []);
 

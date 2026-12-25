@@ -22,3 +22,29 @@ export function usePathname(): string {
   }, []);
   return path;
 }
+
+// Pages with unsaved entries (the claim form) register a message. Following an in-app link asks
+// first, and reloading or closing the tab gets the browser's own "Leave site?" prompt. Typed
+// claims used to vanish without a word when the client clicked another menu item.
+const leaveGuards = new Set<string>();
+
+export function confirmLeave(): boolean {
+  for (const message of leaveGuards) if (!window.confirm(message)) return false;
+  return true;
+}
+
+export function useLeaveGuard(message: string | null): void {
+  useEffect(() => {
+    if (!message) return;
+    leaveGuards.add(message);
+    const onUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    window.addEventListener('beforeunload', onUnload);
+    return () => {
+      leaveGuards.delete(message);
+      window.removeEventListener('beforeunload', onUnload);
+    };
+  }, [message]);
+}

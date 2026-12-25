@@ -157,4 +157,36 @@ describe('claim form', () => {
     expect(screen.getByText(/no longer active/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Submit claim' })).toBeDisabled();
   });
+
+  // Guards typed claims vanishing without a word when the client clicked another menu item.
+  it('leaving with unsaved entries asks first; nothing is asked once the draft is saved', async () => {
+    const { Link } = await import('../../shared/ui/Link');
+    const confirm = vi.fn(() => false);
+    vi.stubGlobal('confirm', confirm);
+    render(
+      <>
+        <Link href="/client/chat">Chat</Link>
+        <ClaimForm policies={policies} draft={null} onSaved={vi.fn()} onSubmitted={vi.fn()} />
+      </>,
+    );
+    const start = window.location.pathname;
+    fireEvent.click(screen.getByRole('link', { name: 'Chat' }));
+    expect(confirm).not.toHaveBeenCalled(); // nothing typed yet
+    window.history.replaceState({}, '', start);
+
+    fill();
+    fireEvent.click(screen.getByRole('link', { name: 'Chat' }));
+    expect(confirm).toHaveBeenCalledWith('Leave this page? The claim you typed is not saved. Save a draft to finish it later.');
+    expect(window.location.pathname).toBe(start);
+    const unload = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(unload);
+    expect(unload.defaultPrevented).toBe(true);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
+    expect(await screen.findByText(/Draft saved/)).toBeInTheDocument();
+    confirm.mockClear();
+    fireEvent.click(screen.getByRole('link', { name: 'Chat' }));
+    expect(confirm).not.toHaveBeenCalled();
+    expect(window.location.pathname).toBe('/client/chat');
+  });
 });
