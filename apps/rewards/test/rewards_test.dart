@@ -183,6 +183,20 @@ void main() {
     expect(find.text('Sign in'), findsOneWidget);
   });
 
+  // Found on the emulator: back on the Status tab closed the app.
+  testWidgets('back on Status goes to Home', (tester) async {
+    final session = RewardsSessionController(_FakeAuthApi()..role = 'Client');
+    await tester.pumpWidget(AutonomyRewardsApp(session: session, api: _FakeRewardsApi()));
+    await session.completeSso(code: 'c1', codeVerifier: 'v' * 43);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Status'));
+    await tester.pumpAndSettle();
+    expect(find.byType(RewardsStatusScreen), findsOneWidget);
+    expect(await tester.binding.handlePopRoute(), isTrue);
+    await tester.pumpAndSettle();
+    expect(find.byType(RewardsHomeScreen), findsOneWidget);
+  });
+
   testWidgets('T102: records steps, shows locked day error, no custom goal', (tester) async {
     final api = _FakeRewardsApi();
     await tester.pumpWidget(MaterialApp(home: Scaffold(body: RewardsHomeScreen(api: api))));

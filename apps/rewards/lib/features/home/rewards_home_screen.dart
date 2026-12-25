@@ -132,7 +132,7 @@ class _RewardsHomeScreenState extends State<RewardsHomeScreen> {
       await _load();
       if (mounted) setState(() => _error = e.message);
     } catch (_) {
-      if (mounted) setState(() => _error = 'Could not save steps.');
+      if (mounted) setState(() => _error = 'Could not save steps. Check your connection and try again.');
     } finally {
       if (mounted) setState(() => _busy = false);
     }
