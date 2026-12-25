@@ -5,6 +5,20 @@ import '../rewards_api.dart';
 
 /// Rewards home screen (T102, stories G2, G3): daily steps, sample data mode,
 /// weekly progress, points today, monthly points, and current level. No custom goal.
+/// rewards-api takes 0 to 200,000 steps a day (routes.ts). Saying so here beats a vague
+/// "Could not save steps." after the server refuses, and an empty Save used to do nothing.
+const maxDailySteps = 200000;
+
+/// A message for steps the server would refuse, or null when [text] is fine.
+String? stepsProblem(String text) {
+  final t = text.trim().replaceAll(',', '');
+  if (t.isEmpty) return 'Enter your steps for today.';
+  final n = int.tryParse(t);
+  if (n == null || n < 0) return 'Enter a whole number, like 8000.';
+  if (n > maxDailySteps) return 'Enter 200,000 steps or fewer.';
+  return null;
+}
+
 class RewardsHomeScreen extends StatefulWidget {
   const RewardsHomeScreen({super.key, required this.api});
   final RewardsApi api;
@@ -22,6 +36,8 @@ class _RewardsHomeScreenState extends State<RewardsHomeScreen> {
   bool _sampleMode = false;
   bool _busy = false;
   String? _error;
+  // Shown under the steps field, so it stays visible above the keyboard.
+  String? _inputError;
 
   @override
   void initState() {
@@ -225,7 +241,10 @@ class _RewardsHomeScreenState extends State<RewardsHomeScreen> {
                           key: const Key('steps-input'),
                           controller: _stepsInput,
                           keyboardType: TextInputType.number,
-                          decoration: const InputDecoration(labelText: 'Steps', border: OutlineInputBorder()),
+                          onChanged: (_) {
+                            if (_inputError != null) setState(() => _inputError = null);
+                          },
+                          decoration: InputDecoration(labelText: 'Steps', border: const OutlineInputBorder(), errorText: _inputError, errorMaxLines: 2),
                         ),
                       ),
                       const SizedBox(width: AppSpacing.gutterSm),
@@ -234,8 +253,10 @@ class _RewardsHomeScreenState extends State<RewardsHomeScreen> {
                         onPressed: _busy
                             ? null
                             : () {
-                                final n = int.tryParse(_stepsInput.text.trim());
-                                if (n != null && n >= 0) _record(n);
+                                final problem = stepsProblem(_stepsInput.text);
+                                setState(() => _inputError = problem);
+                                if (problem != null) return;
+                                _record(int.parse(_stepsInput.text.trim().replaceAll(',', '')));
                               },
                         child: const Text('Save'),
                       ),
