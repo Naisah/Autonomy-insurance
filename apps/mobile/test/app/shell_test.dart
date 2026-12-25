@@ -9,8 +9,9 @@ AuthTokens tokens(String a, [String r = 'r']) =>
     AuthTokens(accessToken: a, refreshToken: r, accessExpiresAt: DateTime.now().add(const Duration(minutes: 15)));
 
 class FakeGateway implements AuthGateway {
-  FakeGateway({this.user, this.refreshWorks = false, this.meFailsFor = const {}});
+  FakeGateway({this.user, this.refreshWorks = false, this.meFailsFor = const {}, this.offline = false});
   final SessionUser? user;
+  bool offline;
   final bool refreshWorks;
   final Set<String> meFailsFor;
   int refreshCalls = 0;
@@ -25,6 +26,7 @@ class FakeGateway implements AuthGateway {
   @override
   Future<SessionUser> me(String accessToken) async {
     meCalls++;
+    if (offline) throw Exception('connection refused');
     if (user == null || meFailsFor.contains(accessToken)) throw const UnauthorizedException();
     return user!;
   }
@@ -89,6 +91,20 @@ void main() {
     expect(gw.meCalls, 2);
     expect(session.status, SessionStatus.signedIn);
     expect((await session.storage.read())?.accessToken, 'fresh');
+  });
+
+  // Found with a release build that could not reach the API: the spinner stayed forever.
+  testWidgets('server unreachable at start: a retry state, tokens kept, retry signs in', (tester) async {
+    final gw = FakeGateway(user: client, offline: true);
+    final session = await pump(tester, gw, stored: tokens('t'));
+    expect(session.status, SessionStatus.unreachable);
+    expect(find.text("Can't reach Autonomy Insurance"), findsOneWidget);
+    expect(await session.storage.read(), isNotNull);
+    gw.offline = false;
+    await tester.tap(find.text('Try again'));
+    await tester.pumpAndSettle();
+    expect(session.status, SessionStatus.signedIn);
+    expect(tabLabels(tester).first, 'Home');
   });
 
   testWidgets('no stored tokens shows sign-in', (tester) async {
