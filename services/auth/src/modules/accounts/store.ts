@@ -68,7 +68,8 @@ function toAccount(u: Row): AccountUser {
   return { ...rest, reportsTo: parent ? { id: parent.id, fullName: parent.fullName } : null, clientCount: _count?.children ?? 0 };
 }
 
-const include = { parent: { select: { id: true, fullName: true } }, _count: { select: { children: true } } } as const;
+// Active people only, as assignment counts them: a deactivated client takes no place under the limit.
+const include = { parent: { select: { id: true, fullName: true } }, _count: { select: { children: { where: { status: 'Active' } } } } } as const;
 
 function prismaStore(p: PrismaClient): AccountsStore {
   const guard = (err: unknown): never => {

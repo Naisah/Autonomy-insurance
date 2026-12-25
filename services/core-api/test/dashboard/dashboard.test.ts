@@ -38,6 +38,8 @@ describe.skipIf(!up)('GET /dashboard (Postgres)', () => {
     app = await buildApp({ modulesDir: path.join(here, 'no-modules') });
     await app.register(chatRoutes({ fetch: fetchJwks, rateLimitMax: 100_000 }));
     await app.register(dashboardRoutes({ fetch: fetchJwks, rateLimitMax: 100_000 }));
+    const { escalationRoutes } = await import('../../src/modules/escalation/routes.js');
+    await app.register(escalationRoutes({ fetch: fetchJwks, rateLimitMax: 100_000 }));
     await app.ready();
   }, 120_000);
 
@@ -91,6 +93,14 @@ describe.skipIf(!up)('GET /dashboard (Postgres)', () => {
     expect(d.openEscalations).toBe(0);
     for (const f of REWARD_FIELDS) expect(JSON.stringify(d)).not.toContain(f);
     expect((await dash(people.otherManager)).agents).toEqual([]);
+  });
+
+  it('manager: GET /manager/team has the same counts as the dashboard', async () => {
+    await say(people.elena, 'hello');
+    const team = (await get(people.manager, '/manager/team')).json().agents;
+    const d = await dash(people.manager);
+    expect(team).toEqual(d.agents);
+    expect(team.find((a: { fullName: string }) => a.fullName === 'Maya Santos').openConversations).toBe(1);
   });
 
   it('admin: counts only, no chat content', async () => {

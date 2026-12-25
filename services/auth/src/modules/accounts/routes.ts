@@ -232,6 +232,14 @@ const routes: FastifyPluginAsync = async (app) => {
           throw new AppError('INVALID_STATE', `Move ${target.fullName}'s agents to another manager before deactivating them`);
         }
       }
+      // Reactivating someone under a deactivated manager or agent would leave them with nobody
+      // active above them (an agent with no manager, a client with no one to answer).
+      if (body.status === 'Active' && target.status === 'Deactivated' && target.reportsTo && patch.reportsTo === undefined) {
+        const parent = await store.getUser(target.reportsTo.id);
+        if (parent && parent.status !== 'Active') {
+          throw new AppError('INVALID_STATE', `${target.fullName} reports to ${parent.fullName}, who is deactivated. Reactivate ${parent.fullName} first`);
+        }
+      }
       patch.status = body.status;
     }
 

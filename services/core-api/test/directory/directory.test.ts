@@ -117,6 +117,25 @@ describe.skipIf(!reachable)('POST /internal/directory-events (Postgres)', () => 
     expect((await prisma.directoryUser.findUniqueOrThrow({ where: { userId: ids.client } })).reportsTo).toBe(ids.agent);
   });
 
+  it('moves an open escalation to the new manager when the agent changes team', async () => {
+    const other = '00000000-0000-4000-8000-000000000005';
+    await post([
+      ev('user.created', ids.manager, 1, { fullName: 'Mia Manager', role: 'Manager', reportsTo: ids.admin }),
+      ev('user.created', other, 1, { fullName: 'Omar Manager', role: 'Manager', reportsTo: ids.admin }),
+      ev('user.created', ids.agent, 1, { fullName: 'Maya Santos', role: 'Agent', reportsTo: ids.manager, availability: 'Available', maxClients: 10 }),
+      ev('user.created', ids.client, 1, { reportsTo: ids.agent }),
+    ]);
+    await prisma.$executeRawUnsafe('TRUNCATE TABLE "conversations" CASCADE');
+    const conv = await prisma.conversation.create({ data: { clientUserId: ids.client } });
+    const open = await prisma.escalation.create({ data: { conversationId: conv.id, escalatedByUserId: ids.agent, managerUserId: ids.manager, reason: 'r', status: 'Open' } });
+    const done = await prisma.escalation.create({ data: { conversationId: conv.id, escalatedByUserId: ids.agent, managerUserId: ids.manager, reason: 'r', status: 'Resolved', resolvedByUserId: ids.manager, resolvedAt: new Date() } });
+
+    await post([ev('user.reassigned', ids.agent, 2, { fullName: 'Maya Santos', role: 'Agent', reportsTo: other, availability: 'Available', maxClients: 10 })]);
+    expect((await prisma.escalation.findUniqueOrThrow({ where: { id: open.id } })).managerUserId).toBe(other);
+    // A resolved one stays with the manager who resolved it.
+    expect((await prisma.escalation.findUniqueOrThrow({ where: { id: done.id } })).managerUserId).toBe(ids.manager);
+  });
+
   it('client.waiting notifies the Admin and every active Manager once', async () => {
     await post([
       ev('user.created', ids.admin, 1, { fullName: 'Ada Admin', role: 'Admin' }),

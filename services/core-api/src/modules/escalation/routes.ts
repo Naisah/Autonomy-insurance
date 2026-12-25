@@ -7,6 +7,7 @@ import { chatEvents } from '../chat/events.js';
 import { messageDtos } from '../chat/service.js';
 import { uuidv7 } from '../chat/uuid.js';
 import { prisma } from '../estimates/service.js';
+import { teamAgentRow } from '../dashboard/routes.js';
 
 // Escalations, team list, and client reassignment (T035, stories B4, F2).
 
@@ -182,24 +183,10 @@ export function escalationRoutes(authOptions: AuthPluginOptions & { servicesFetc
           orderBy: { fullName: 'asc' },
           select: { userId: true, fullName: true, availability: true, maxClients: true },
         });
-        const counts = await p.directoryUser.groupBy({
-          by: ['reportsTo'],
-          where: { role: 'Client', reportsTo: { in: agents.map((a) => a.userId) } },
-          _count: { _all: true },
-        });
-        const countMap = new Map(counts.map((c) => [c.reportsTo, c._count._all]));
         const waitingClients = await p.directoryUser.count({ where: { role: 'Client', reportsTo: null, status: 'Active' } });
         return {
-          agents: agents.map((a) => ({
-            id: a.userId,
-            fullName: a.fullName,
-            availability: a.availability ?? 'Available',
-            maxClients: a.maxClients ?? 10,
-            clientCount: countMap.get(a.userId) ?? 0,
-            openConversations: 0,
-            pendingEstimates: 0,
-            openClaims: 0,
-          })),
+          // The dashboard's counts; open chats, estimates and claims were always 0 here.
+          agents: await Promise.all(agents.map((a) => teamAgentRow(p, a, req.user!.userId))),
           waitingClients,
         };
       },

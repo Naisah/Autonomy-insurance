@@ -260,6 +260,18 @@ describe('accounts: /users and change-password', () => {
       expect(store.users.find((u) => u.id === mgr.id)!.status).toBe('Active');
     });
 
+    it('lets an agent whose only clients are deactivated be deactivated, and reactivates in order', async () => {
+      const h = await token(admin);
+      const patch = (u: StoredUser, status: string) => app.inject({ method: 'PATCH', url: `/users/${u.id}`, headers: h, payload: { status } });
+      expect((await patch(client, 'Deactivated')).statusCode).toBe(200);
+      expect((await patch(agent, 'Deactivated')).statusCode).toBe(200);
+      const early = await patch(client, 'Active');
+      expect(early.statusCode).toBe(409);
+      expect(early.json().error.message).toBe('Cy Client reports to Al Agent, who is deactivated. Reactivate Al Agent first');
+      expect((await patch(agent, 'Active')).statusCode).toBe(200);
+      expect((await patch(client, 'Active')).statusCode).toBe(200);
+    });
+
     it('does not let an Admin deactivate themselves', async () => {
       const res = await app.inject({ method: 'PATCH', url: `/users/${admin.id}`, headers: await token(admin), payload: { status: 'Deactivated' } });
       expect(res.statusCode).toBe(409);

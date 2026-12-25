@@ -37,6 +37,17 @@ type Tx = Prisma.TransactionClient;
 
 const WAITING_BODY = 'A new client is waiting for an agent. No agent is available or has room.';
 
+async function rehomeOpenEscalations(tx: Tx, clientId: string): Promise<void> {
+  const client = await tx.directoryUser.findUnique({ where: { userId: clientId }, select: { reportsTo: true } });
+  if (!client?.reportsTo) return; // a waiting client keeps the manager it had
+  const agent = await tx.directoryUser.findUnique({ where: { userId: client.reportsTo }, select: { reportsTo: true } });
+  if (!agent?.reportsTo) return;
+  await tx.escalation.updateMany({
+    where: { status: 'Open', conversation: { clientUserId: clientId }, managerUserId: { not: agent.reportsTo } },
+    data: { managerUserId: agent.reportsTo },
+  });
+}
+
 async function applyOne(tx: Tx, e: DirectoryEventIn, now: Date): Promise<ApplyResult> {
   // Row lock (or, for a new user, a per-user advisory lock) so two deliveries of the same
   // user's events cannot both pass the version check.
@@ -73,6 +84,21 @@ async function applyOne(tx: Tx, e: DirectoryEventIn, now: Date): Promise<ApplyRe
         syncedAt: now,
       },
     });
+  }
+
+  // An open escalation belongs to the manager of the client's current agent (spec 02: a manager
+  // handles their own team's escalated chats). It was fixed to the manager at the time, so after
+  // an agent moved team, or a client moved to an agent in another team, the old manager kept it
+  // and could not reassign within it, and the new manager never saw it.
+  if (fields.reportsTo !== undefined) {
+    const role = u.role ?? (await tx.directoryUser.findUnique({ where: { userId: e.userId }, select: { role: true } }))?.role;
+    const clients =
+      role === 'Client'
+        ? [e.userId]
+        : role === 'Agent'
+          ? (await tx.directoryUser.findMany({ where: { role: 'Client', reportsTo: e.userId }, select: { userId: true } })).map((c) => c.userId)
+          : [];
+    for (const clientId of clients) await rehomeOpenEscalations(tx, clientId);
   }
 
   // Spec 03 section 5.1: a waiting client notifies the Admin and every Manager (in-app only).

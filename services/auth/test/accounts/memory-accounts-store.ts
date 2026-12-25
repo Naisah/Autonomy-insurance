@@ -13,7 +13,7 @@ import type { memorySessionStore } from '../session/memory-session-store.js';
 export function memoryAccountsStore(base: MemoryStore, sessions: ReturnType<typeof memorySessionStore>): AccountsStore {
   const view = (u: MemoryStore['users'][number]): AccountUser => ({
     ...u,
-    clientCount: base.users.filter((c) => c.reportsTo?.id === u.id).length,
+    clientCount: base.users.filter((c) => c.reportsTo?.id === u.id && c.status === 'Active').length,
   });
   const ref = (id: string | null) => {
     const p = id ? base.users.find((u) => u.id === id) : undefined;

@@ -99,6 +99,26 @@ async function agentDashboard(me: Actor) {
   };
 }
 
+/** One agent's row for a manager: the same counts on the dashboard and on GET /manager/team. */
+export async function teamAgentRow(
+  p: PrismaClient,
+  a: { userId: string; fullName: string; availability: 'Available' | 'Away' | null; maxClients: number | null },
+  managerId: string,
+) {
+  const counts = await agentCounts(p, a.userId);
+  const unread = await listConversations({ userId: a.userId, role: 'Agent', reportsTo: managerId, status: 'Active' }, { unreadOnly: true, limit: 100 });
+  return {
+    id: a.userId,
+    fullName: a.fullName,
+    availability: a.availability ?? 'Away',
+    clientCount: counts.clientCount,
+    maxClients: a.maxClients ?? 0,
+    openConversations: unread.items.length,
+    pendingEstimates: counts.pendingEstimates,
+    openClaims: counts.openClaims,
+  };
+}
+
 async function managerDashboard(me: Actor) {
   const p = await prisma();
   const agents = await p.directoryUser.findMany({
@@ -106,22 +126,7 @@ async function managerDashboard(me: Actor) {
     select: { userId: true, fullName: true, availability: true, maxClients: true },
     orderBy: { fullName: 'asc' },
   });
-  const team = await Promise.all(
-    agents.map(async (a) => {
-      const counts = await agentCounts(p, a.userId);
-      const unread = await listConversations({ userId: a.userId, role: 'Agent', reportsTo: me.userId, status: 'Active' }, { unreadOnly: true, limit: 100 });
-      return {
-        id: a.userId,
-        fullName: a.fullName,
-        availability: a.availability ?? 'Away',
-        clientCount: counts.clientCount,
-        maxClients: a.maxClients ?? 0,
-        openConversations: unread.items.length,
-        pendingEstimates: counts.pendingEstimates,
-        openClaims: counts.openClaims,
-      };
-    }),
-  );
+  const team = await Promise.all(agents.map((a) => teamAgentRow(p, a, me.userId)));
   return {
     role: 'Manager' as const,
     agents: team,
