@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import '../../app/app_config.dart';
 import '../../shared/session.dart';
 import '../../shared/states.dart';
+import 'package:mobile/shared/slow_requests.dart';
 
 /// mobile/sso (T091, story G1): main-app SSO authorizer for the Rewards app.
 /// Never reads or sends a password; non-client roles cannot authorize.
@@ -38,11 +39,11 @@ abstract interface class SsoApi {
 class HttpSsoApi implements SsoApi {
   HttpSsoApi(this.session, {Dio? dio})
       : dio = dio ??
-            Dio(BaseOptions(
+            watchSlow(Dio(BaseOptions(
               baseUrl: AppConfig.authBaseUrl,
               connectTimeout: const Duration(seconds: 10),
-              receiveTimeout: const Duration(seconds: 20),
-            ));
+              receiveTimeout: const Duration(seconds: 70),
+            )));
 
   final SessionController session;
   final Dio dio;

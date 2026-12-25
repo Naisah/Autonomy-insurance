@@ -2,6 +2,7 @@ import '../theme/fonts.css';
 import { navigate, usePathname } from '../shared/navigation';
 import { SessionProvider, useSession } from '../shared/session/SessionContext';
 import { SessionExpiredModal } from '../shared/ui/SessionExpiredModal';
+import { SlowServerNotice } from '../shared/ui/SlowServerNotice';
 import { ToastProvider } from '../shared/ui/Toast';
 import { AppShell } from './AppShell';
 import { LOGIN_PATH } from './guard';
@@ -22,6 +23,7 @@ export function App() {
           <RouteView />
         </AppShell>
         <ExpiredGate />
+        <SlowServerNotice />
       </ToastProvider>
     </SessionProvider>
   );

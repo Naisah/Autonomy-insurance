@@ -2,6 +2,7 @@ import 'package:dart_shared/dart_shared.dart';
 import 'package:dio/dio.dart';
 
 import '../../shared/session.dart';
+import 'package:mobile/shared/slow_requests.dart';
 
 /// Result of POST /auth/login or /auth/register (client: mobile).
 sealed class AuthOutcome {
@@ -42,12 +43,12 @@ abstract interface class AuthApi {
 
 class HttpAuthApi implements AuthApi {
   HttpAuthApi(String baseUrl)
-      : _dio = Dio(BaseOptions(
+      : _dio = watchSlow(Dio(BaseOptions(
           baseUrl: baseUrl,
           validateStatus: (_) => true,
           connectTimeout: const Duration(seconds: 10),
-          receiveTimeout: const Duration(seconds: 20),
-        ));
+          receiveTimeout: const Duration(seconds: 70),
+        )));
   final Dio _dio;
 
   @override

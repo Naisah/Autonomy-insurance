@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 
 import '../../app/app_config.dart';
+import 'package:rewards/shared/slow_requests.dart';
 
 /// Rewards session & SSO controller (T100, story G1).
 
@@ -60,11 +61,11 @@ abstract interface class RewardsAuthApi {
 class HttpRewardsAuthApi implements RewardsAuthApi {
   HttpRewardsAuthApi({String? baseUrl, Dio? dio})
       : dio = dio ??
-            Dio(BaseOptions(
+            watchSlow(Dio(BaseOptions(
               baseUrl: baseUrl ?? AppConfig.authBaseUrl,
               connectTimeout: const Duration(seconds: 10),
-              receiveTimeout: const Duration(seconds: 20),
-            ));
+              receiveTimeout: const Duration(seconds: 70),
+            )));
 
   final Dio dio;
 

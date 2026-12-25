@@ -11,6 +11,7 @@ import 'features/biometric/biometric_lock.dart';
 import 'features/sso/sso_authorizer.dart';
 import 'shared/secure_token_storage.dart';
 import 'shared/session.dart';
+import 'package:mobile/shared/slow_requests.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -107,7 +108,9 @@ class _AutonomyMobileAppState extends State<AutonomyMobileApp> {
       title: 'Autonomy Insurance',
       theme: autonomyTheme(),
       routes: MobileRoutes.routes,
-      builder: (context, child) => LockCover(session: widget.session, lock: widget.lock, child: child ?? const SizedBox.shrink()),
+      builder: (context, child) => SlowServerNotice(
+        child: LockCover(session: widget.session, lock: widget.lock, child: child ?? const SizedBox.shrink()),
+      ),
       home: AppShell(session: widget.session, lock: widget.lock),
     );
   }

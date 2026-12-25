@@ -65,18 +65,44 @@ export function onSessionExpired(l: Listener): () => void {
   return () => expiredListeners.delete(l);
 }
 
+// Requests still waiting after SLOW_MS. A free host that went to sleep takes up to a minute to
+// answer the first request, and pages showed only a spinner meanwhile; the app shows a notice
+// while this is above zero (SlowServerNotice).
+export const SLOW_MS = 5_000;
+let slowCount = 0;
+const slowListeners = new Set<(slow: boolean) => void>();
+export function onSlowChange(l: (slow: boolean) => void): () => void {
+  slowListeners.add(l);
+  return () => slowListeners.delete(l);
+}
+async function watched<T>(work: Promise<T>): Promise<T> {
+  let slow = false;
+  const timer = setTimeout(() => {
+    slow = true;
+    if (++slowCount === 1) for (const l of slowListeners) l(true);
+  }, SLOW_MS);
+  try {
+    return await work;
+  } finally {
+    clearTimeout(timer);
+    if (slow && --slowCount === 0) for (const l of slowListeners) l(false);
+  }
+}
+
 let refreshing: Promise<boolean> | null = null;
 
 // One refresh at a time: parallel 401s wait for the same attempt.
 export function refreshSession(): Promise<boolean> {
   refreshing ??= (async () => {
     try {
-      const res = await fetch(`${BASE_URL.auth}/auth/refresh`, {
-        method: 'POST',
-        credentials: 'include',
-        headers: { 'content-type': 'application/json' },
-        body: '{}',
-      });
+      const res = await watched(
+        fetch(`${BASE_URL.auth}/auth/refresh`, {
+          method: 'POST',
+          credentials: 'include',
+          headers: { 'content-type': 'application/json' },
+          body: '{}',
+        }),
+      );
       if (!res.ok) return false;
       const body = (await res.json()) as { accessToken?: string };
       if (!body.accessToken) return false;
@@ -122,7 +148,7 @@ export function readable(message: string | undefined, fields: Record<string, str
 /** A network failure (server down, no connection) as an ApiError with status 0. An abort stays an abort. */
 async function reach(call: () => Promise<Response>): Promise<Response> {
   try {
-    return await call();
+    return await watched(call());
   } catch (e) {
     if (e instanceof DOMException && e.name === 'AbortError') throw e;
     throw new ApiError(0, 'NETWORK', OFFLINE_MESSAGE);

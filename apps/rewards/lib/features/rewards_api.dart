@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 
 import '../app/app_config.dart';
 import 'auth/rewards_session.dart';
+import 'package:rewards/shared/slow_requests.dart';
 
 /// Rewards API client and models (T102, T103).
 
@@ -108,11 +109,11 @@ abstract interface class RewardsApi {
 class HttpRewardsApi implements RewardsApi {
   HttpRewardsApi(this.session, {Dio? dio})
       : dio = dio ??
-            Dio(BaseOptions(
+            watchSlow(Dio(BaseOptions(
               baseUrl: AppConfig.rewardsApiBaseUrl,
               connectTimeout: const Duration(seconds: 10),
-              receiveTimeout: const Duration(seconds: 20),
-            ));
+              receiveTimeout: const Duration(seconds: 70),
+            )));
 
   final RewardsSessionController session;
   final Dio dio;

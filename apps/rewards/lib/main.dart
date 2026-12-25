@@ -10,6 +10,7 @@ import 'features/auth/sign_in_screen.dart';
 import 'features/home/rewards_home_screen.dart';
 import 'features/rewards_api.dart';
 import 'features/status/rewards_status_screen.dart';
+import 'package:rewards/shared/slow_requests.dart';
 
 void main() {
   runApp(AutonomyRewardsApp(session: RewardsSessionController(HttpRewardsAuthApi())));
@@ -115,6 +116,7 @@ class _AutonomyRewardsAppState extends State<AutonomyRewardsApp> with WidgetsBin
     return MaterialApp(
       scaffoldMessengerKey: _messenger,
       title: 'Autonomy Rewards',
+      builder: (context, child) => SlowServerNotice(child: child ?? const SizedBox.shrink()),
       theme: autonomyTheme(),
       home: ListenableBuilder(
         listenable: _session,

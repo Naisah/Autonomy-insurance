@@ -84,7 +84,7 @@ Claude can't make accounts, accept terms, hold the secrets or press the deploy b
 
    Signing them for release (T117) needs a keystore that you create and keep out of the repo.
 9. **On demo day:**
-   - Open each service's `/health` about five minutes before you start, then sign in once. This wakes all three services. The phone apps give up after 20 seconds, which is shorter than a cold start.
+   - Open each service's `/health` about five minutes before you start, then sign in once. This wakes all three services. The web app and both phone apps now wait up to about 70 seconds and say "Still connecting. The server may be starting up" after 5 seconds, but a warm demo is smoother.
    - The day before, open the Supabase dashboard and restore the project if it has paused.
 
 ## Rehearsing on a laptop

@@ -1,6 +1,7 @@
 import 'package:dart_shared/dart_shared.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
+import 'package:mobile/shared/slow_requests.dart';
 
 /// Roles the mobile app serves (S2: Client and Agent only; Manager and Admin are web only).
 enum AppRole { client, agent, manager, admin }
@@ -153,12 +154,12 @@ class SessionController extends ChangeNotifier {
 /// [AuthGateway] over HTTP with Dio.
 class HttpAuthGateway implements AuthGateway {
   HttpAuthGateway(String authBaseUrl)
-      : _dio = Dio(BaseOptions(
+      : _dio = watchSlow(Dio(BaseOptions(
           baseUrl: authBaseUrl,
           validateStatus: (_) => true,
           connectTimeout: const Duration(seconds: 10),
-          receiveTimeout: const Duration(seconds: 20),
-        ));
+          receiveTimeout: const Duration(seconds: 70),
+        )));
   final Dio _dio;
 
   @override

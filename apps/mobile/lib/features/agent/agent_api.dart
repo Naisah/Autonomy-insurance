@@ -3,6 +3,7 @@ import 'package:dio/dio.dart';
 import '../../app/app_config.dart';
 import '../../shared/core_api.dart';
 import '../../shared/session.dart';
+import 'package:mobile/shared/slow_requests.dart';
 
 /// The agent's counts from GET /dashboard (contract AgentDashboardStaff). No reward fields.
 class AgentStats {
@@ -51,7 +52,7 @@ abstract interface class AgentApi {
 class HttpAgentApi implements AgentApi {
   HttpAgentApi(SessionController session)
       : core = CoreApi(session),
-        auth = CoreApi(session, dio: Dio(BaseOptions(baseUrl: AppConfig.authBaseUrl, connectTimeout: const Duration(seconds: 10))));
+        auth = CoreApi(session, dio: watchSlow(Dio(BaseOptions(baseUrl: AppConfig.authBaseUrl, connectTimeout: const Duration(seconds: 10)))));
   final CoreApi core;
   final CoreApi auth;
 
