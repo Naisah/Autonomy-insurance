@@ -39,3 +39,4 @@
 | Build unmet spec 02 requirements (BUG-2026-12-24-9) | Claude | 3 | Claim form steps, Save draft, documents and review on web and phone; reward results sent without the demo button; default client limit kept by auth | not recorded | (pending) |
 | Three behaviour picks (BUG-2026-12-25-1) | Claude | 2 | Built the coordinator's suggested defaults where missing; each is a small change to undo | not recorded | (pending) |
 | Account changes left people and records behind (BUG-2026-12-25-2) | Claude | 3 | Deactivation in order, escalations follow the team, team counts, new-agent chat line, moved clients leave the agent's list | not recorded | (pending) |
+| AI assistant answers and upgrading from main (BUG-2026-12-25-3) | Claude | 2 | 96 to 114 of 120 questions answered from the right FAQ; account answer matches the app; nothing to run when upgrading | not recorded | (pending) |
