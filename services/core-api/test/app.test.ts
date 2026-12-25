@@ -34,6 +34,20 @@ describe('core-api scaffold', () => {
     await app.close();
   });
 
+  // Guards the bug where a bad value came back as only "Invalid request", with no field, so the
+  // admin settings page could not say which number was wrong.
+  it('a validation error names each field in plain words', async () => {
+    const { z } = await import('zod');
+    const app = await buildApp();
+    app.put('/v', async (req) => z.object({ days: z.number().int().min(1).max(60), name: z.string().max(5) }).parse(req.body));
+    const res = await app.inject({ method: 'PUT', url: '/v', payload: { days: 2.5, name: 'toolong' } });
+    expect(res.statusCode).toBe(400);
+    expect(res.json().error).toMatchObject({ code: 'VALIDATION', message: 'Invalid request', fields: { days: 'Enter a whole number', name: 'Use 5 characters or fewer' } });
+    const low = await app.inject({ method: 'PUT', url: '/v', payload: { days: 0, name: 'ok' } });
+    expect(low.json().error.fields).toEqual({ days: 'Enter 1 or more' });
+    await app.close();
+  });
+
   it('maps Fastify 401/403/404/429 errors to their own codes', async () => {
     const app = await buildApp();
     app.get('/e/:s', async (req) => {

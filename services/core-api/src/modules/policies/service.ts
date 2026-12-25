@@ -48,18 +48,23 @@ const dateOnly = (d: Date) => d.toISOString().slice(0, 10);
 
 /** The client's status history, oldest first, for "status on date D" lookups. */
 export async function historyOf(p: PrismaClient, clientUserId: string) {
-  return p.rewardStatusHistory.findMany({ where: { clientUserId }, orderBy: { effectiveFrom: 'asc' }, select: { rewardStatus: true, effectiveFrom: true } });
+  return p.rewardStatusHistory.findMany({ where: { clientUserId }, orderBy: { effectiveFrom: 'asc' }, select: { id: true, rewardStatus: true, effectiveFrom: true } });
+}
+
+/** The history row that applies on business date D: the latest saved on or before D (Manila), else none. */
+export function rowOn<T extends { rewardStatus: RewardStatus; effectiveFrom: Date }>(history: T[], d: Date): T | null {
+  const endOfDay = d.getTime() + DAY - MANILA_OFFSET_MS;
+  let row: T | null = null;
+  for (const h of history) {
+    if (h.effectiveFrom.getTime() < endOfDay) row = h;
+    else break;
+  }
+  return row;
 }
 
 /** Status on business date D: the latest row saved on or before D (Manila), else Bronze. */
 export function statusOn(history: { rewardStatus: RewardStatus; effectiveFrom: Date }[], d: Date): RewardStatus {
-  const endOfDay = d.getTime() + DAY - MANILA_OFFSET_MS;
-  let s: RewardStatus = 'Bronze';
-  for (const h of history) {
-    if (h.effectiveFrom.getTime() < endOfDay) s = h.rewardStatus;
-    else break;
-  }
-  return s;
+  return rowOn(history, d)?.rewardStatus ?? 'Bronze';
 }
 
 export interface Effects {

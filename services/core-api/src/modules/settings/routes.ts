@@ -58,7 +58,35 @@ export function validateRewardRules(rules: z.infer<typeof RewardRulesBody>) {
   }
 }
 
-export function settingsRoutes(authOptions: AuthPluginOptions = {}): FastifyPluginAsync {
+// The default client limit takes effect in auth, which assigns clients and keeps the limits
+// (spec 03 section 5.1). The Admin saves it here; core-api sends it to auth first and keeps its own
+// row (spec 04 `assignment`) only once auth has it, so the two never disagree.
+async function sendDefaultLimitToAuth(defaultMaxClients: number, doFetch: typeof fetch = (u, i) => fetch(u, i)): Promise<void> {
+  const authUrl = process.env.AUTH_BASE_URL ?? 'http://localhost:4001';
+  const fail = () => new AppError('INTERNAL', 'Could not reach the account service, so the limit was not changed. Try again.');
+  let res: Response;
+  try {
+    const tokenRes = await doFetch(`${authUrl}/service/token`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ clientId: process.env.AUTH_SERVICE_CLIENT_ID ?? 'core-api-auth', clientSecret: process.env.SERVICE_CLIENT_SECRET ?? '' }),
+    });
+    if (!tokenRes.ok) throw fail();
+    const { accessToken } = (await tokenRes.json()) as { accessToken: string };
+    res = await doFetch(`${authUrl}/internal/settings/assignment`, {
+      method: 'PUT',
+      headers: { authorization: `Bearer ${accessToken}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ defaultMaxClients }),
+    });
+  } catch (err) {
+    if (err instanceof AppError) throw err;
+    throw fail();
+  }
+  if (!res.ok) throw fail();
+}
+
+// servicesFetch: how core-api calls auth (tests pass a stub).
+export function settingsRoutes(authOptions: AuthPluginOptions & { servicesFetch?: typeof fetch } = {}): FastifyPluginAsync {
   return async (app) => {
     await app.register(authPlugin, authOptions);
     const adminOnly = { preHandler: [app.authenticateUser, allowRoles('Admin')] };
@@ -142,6 +170,7 @@ export function settingsRoutes(authOptions: AuthPluginOptions = {}): FastifyPlug
 
     app.put('/settings/assignment', adminOnly, async (req) => {
       const body = AssignmentBody.parse(req.body);
+      await sendDefaultLimitToAuth(body.defaultMaxClients, authOptions.servicesFetch);
       const p = await prisma();
       await p.setting.upsert({
         where: { key: 'assignment' },

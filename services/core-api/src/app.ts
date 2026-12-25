@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import Fastify, { type FastifyInstance, type FastifyPluginAsync } from 'fastify';
 import { ZodError } from 'zod';
+import './zod-messages.js';
 import { AppError, errorBody, type ErrorCode } from './errors.js';
 import socketPlugin from './plugins/socket.js';
 
@@ -56,7 +57,10 @@ export async function buildApp(opts: BuildOptions = {}): Promise<FastifyInstance
       return reply.code(err.statusCode).send(errorBody(err.code, err.message, req.id));
     }
     if (err instanceof ZodError) {
-      return reply.code(400).send(errorBody('VALIDATION', 'Invalid request', req.id));
+      // Contract Error.fields: one plain message per field (see zod-messages.ts), as auth sends.
+      const fields: Record<string, string> = {};
+      for (const issue of err.issues) fields[issue.path.join('.') || '_'] ??= issue.message;
+      return reply.code(400).send(errorBody('VALIDATION', 'Invalid request', req.id, fields));
     }
     const status = (err as { statusCode?: number }).statusCode;
     if (status && status >= 400 && status < 500) {

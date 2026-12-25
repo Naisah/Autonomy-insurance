@@ -3,6 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import Fastify, { type FastifyInstance } from 'fastify';
 import { ZodError } from 'zod';
+import './shared/zod-messages.js';
 import { AppError, errorBody, type ErrorCode } from './shared/errors.js';
 import { loadModules } from './shared/modules.js';
 

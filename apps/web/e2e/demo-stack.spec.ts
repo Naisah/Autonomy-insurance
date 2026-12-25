@@ -76,14 +76,20 @@ test.describe('demo smoke flows on the local stack', () => {
     await expect(maya.getByRole('status').filter({ hasText: /Policy .* created for Nadia Chen/ })).toBeVisible();
   });
 
-  test('claim: client files, agent approves', async ({ browser }) => {
+  test('claim: client saves a draft with a document, reviews and submits; agent approves', async ({ browser }) => {
     const amount = 10_000 + (Date.now() % 9000);
     const elena = await signIn(browser, people.elena);
     await elena.goto(`${WEB}/client/claims`);
     await elena.getByLabel('Event date').fill('2026-12-01');
     await elena.getByLabel('Amount requested').fill(String(amount));
     await elena.getByLabel('Description').fill('Smoke test claim');
+    await elena.getByLabel('Add documents').setInputFiles({ name: 'bill.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4 smoke') });
+    await elena.getByRole('button', { name: 'Save draft' }).click();
+    await expect(elena.getByText(/Draft saved/)).toBeVisible();
+    await elena.getByRole('button', { name: 'Review claim' }).click();
+    await expect(elena.getByText('bill.pdf (1 KB)').first()).toBeVisible();
     await elena.getByRole('button', { name: 'Submit claim' }).click();
+    await expect(elena.getByText(/^Claim CLM-\d+ \(Submitted\)$/)).toBeVisible();
 
     const maya = await signIn(browser, people.maya);
     await maya.goto(`${WEB}/agent/claims`);
@@ -99,6 +105,30 @@ test.describe('demo smoke flows on the local stack', () => {
     await expect(marco.getByRole('main')).toContainText('Escalated chats');
     await marco.goto(`${WEB}/manager/reports`);
     await expect(marco.getByRole('main')).toContainText('Team reports');
+  });
+
+  // Guards the bug where the agent desk, agent chats, admin accounts, admin settings and the landing
+  // page were wider than a phone: a one-column grid grew to a chat preview's full length, and an
+  // sr-only table header escaped its scroll box. Nothing here changes data.
+  test('every page fits a 360 px phone screen', async ({ browser }) => {
+    const pages: [string | null, string[]][] = [
+      [null, ['/', '/login', '/register']],
+      [people.elena, ['/client', '/client/chat', '/client/assistant', '/client/estimate', '/client/policy', '/client/claims', '/client/profile']],
+      [people.maya, ['/agent', '/agent/chats', '/agent/estimates', '/agent/claims']],
+      [people.marco, ['/manager', '/manager/escalations', '/manager/reports']],
+      [people.admin, ['/admin', '/admin/roles', '/admin/reports', '/admin/settings']],
+    ];
+    for (const [email, paths] of pages) {
+      const page = email ? await signIn(browser, email) : await (await browser.newContext()).newPage();
+      await page.setViewportSize({ width: 360, height: 740 });
+      for (const path of paths) {
+        await page.goto(`${WEB}${path}`);
+        await page.waitForLoadState('networkidle');
+        const width = await page.evaluate(() => document.documentElement.scrollWidth);
+        expect(width, `${path} is ${width}px wide`).toBeLessThanOrEqual(360);
+      }
+      await page.context().close();
+    }
   });
 
   test('admin creates a staff account and sees the temporary password once', async ({ browser }) => {

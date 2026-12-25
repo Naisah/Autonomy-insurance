@@ -17,6 +17,7 @@ export interface AgentClaimItem {
   amountApproved: string | null;
   description: string;
   status: string;
+  decidedAt?: string | null;
 }
 
 export function AgentClaimsView() {
@@ -98,6 +99,7 @@ export function AgentClaimsView() {
                   setSelected(c);
                   setAmountApproved(c.amountRequested);
                 }}
+                aria-label={`Review ${c.claimNumber}`}
                 className="min-h-[44px] rounded-full border border-outline px-gutter-md font-label text-label-lg text-on-surface-strong"
               >
                 Review
@@ -113,6 +115,13 @@ export function AgentClaimsView() {
             {selected.claimNumber} — {selected.client.fullName} ({words(selected.status)})
           </h2>
           <p className="font-body text-body-md">{selected.description}</p>
+          {selected.amountApproved && selected.decidedAt && (
+            // Spec 02 D3: approved amount, approval date and status; never a payout date.
+            <p className="font-body text-body-sm text-on-surface-strong">
+              Approved ₱{Number(selected.amountApproved).toLocaleString('en-PH', { minimumFractionDigits: 2 })} on{' '}
+              {new Date(selected.decidedAt).toLocaleDateString('en-PH', { year: 'numeric', month: 'short', day: 'numeric', timeZone: 'Asia/Manila' })}
+            </p>
+          )}
           <div className="grid gap-gutter-md sm:grid-cols-2">
             <label className="block font-body text-body-sm">
               Approved amount (₱)
@@ -154,9 +163,13 @@ export function AgentClaimsView() {
               </>
             )}
             {selected.status === 'Approved' && (
-              <button type="button" disabled={busy} onClick={() => void decide('MarkPaid')} className="min-h-[44px] rounded-full bg-primary px-gutter-md font-label text-label-lg text-on-primary">
-                Mark paid
-              </button>
+              <>
+                <button type="button" disabled={busy} onClick={() => void decide('MarkPaid')} className="min-h-[44px] rounded-full bg-primary px-gutter-md font-label text-label-lg text-on-primary">
+                  Mark paid
+                </button>
+                {/* Spec 02 X7: payouts are simulated. */}
+                <p className="w-full font-body text-body-sm text-on-surface-muted">Simulated: no money moves.</p>
+              </>
             )}
           </div>
         </section>

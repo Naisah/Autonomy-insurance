@@ -74,6 +74,11 @@ export async function recordRewardResult(input: {
       where: { clientUserId_period: { clientUserId: input.clientId, period: input.period } },
     });
     const replaced = Boolean(existing);
+    // The same result again (an outbox retry after a lost reply, or the demo button pressed twice)
+    // changes nothing: no second history line and no second effect rows.
+    if (existing && existing.points === input.points && existing.rewardStatus === input.status) {
+      return { client_id: input.clientId, period: input.period, status: input.status, replaced: true };
+    }
 
     await tx.rewardResult.upsert({
       where: { clientUserId_period: { clientUserId: input.clientId, period: input.period } },
@@ -85,16 +90,22 @@ export async function recordRewardResult(input: {
       data: { clientUserId: input.clientId, period: input.period, rewardStatus: input.status, points: input.points },
     });
 
+    // One informational row per Active policy (spec 04 reward_effects). The due dates themselves are
+    // always computed from the history.
     if (extDays > 0) {
-      await tx.rewardEffect.create({
-        data: {
-          clientUserId: input.clientId,
-          historyId: history.id,
-          kind: 'CollectionExtension',
-          days: extDays,
-          reasonLabel: 'Based on your Rewards activity',
-        },
-      });
+      const policies = await tx.policy.findMany({ where: { clientUserId: input.clientId, status: 'Active' }, select: { id: true } });
+      for (const pol of policies) {
+        await tx.rewardEffect.create({
+          data: {
+            clientUserId: input.clientId,
+            historyId: history.id,
+            kind: 'CollectionExtension',
+            policyId: pol.id,
+            days: extDays,
+            reasonLabel: 'Based on your Rewards activity',
+          },
+        });
+      }
     }
 
     return {

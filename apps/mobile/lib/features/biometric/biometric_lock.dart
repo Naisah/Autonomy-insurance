@@ -49,6 +49,7 @@ class SecureBiometricStore implements BiometricStore {
   final FlutterSecureStorage _s;
   static const _key = 'autonomy.biometric';
 
+
   @override
   Future<bool> read() async {
     try {
@@ -76,6 +77,23 @@ class BiometricLock extends ChangeNotifier with WidgetsBindingObserver {
 
   bool enabled = false;
   bool locked = false;
+  // The app's own trips outside (the system file picker) also pause and resume the app. Locking on
+  // the way back asked for a fingerprint in the middle of adding a claim document (seen on the
+  // emulator), so those trips do not count as leaving the app.
+  static int _outside = 0;
+
+  /// Runs [trip], which opens a system screen for the app, without locking on return.
+  static Future<T> outsideApp<T>(Future<T> Function() trip) async {
+    _outside++;
+    try {
+      return await trip();
+    } finally {
+      // The resumed event can arrive just after the picker's answer.
+      await Future<void>.delayed(const Duration(milliseconds: 800));
+      _outside--;
+    }
+  }
+
   bool _background = false;
   bool _checking = false;
 
@@ -121,6 +139,10 @@ class BiometricLock extends ChangeNotifier with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (_checking) return; // the system prompt itself can pause the app
+    if (_outside > 0) {
+      _background = false;
+      return;
+    }
     if (state == AppLifecycleState.paused || state == AppLifecycleState.hidden) _background = true;
     if (state == AppLifecycleState.resumed && _background) {
       _background = false;

@@ -15,6 +15,16 @@ type Prisma = import('@prisma/client').PrismaClient;
 let prisma: Prisma;
 let app: FastifyInstance;
 
+// Stub of auth: the token endpoint and PUT /internal/settings/assignment.
+const authCalls: unknown[] = [];
+let authUp = true;
+const servicesFetch = (async (url: string | URL, init: RequestInit = {}) => {
+  if (!authUp) throw new TypeError('fetch failed');
+  if (String(url).endsWith('/service/token')) return new Response(JSON.stringify({ accessToken: 'svc' }), { status: 200 });
+  authCalls.push({ url: String(url), method: init.method, auth: (init.headers as Record<string, string>).authorization, body: JSON.parse(String(init.body)) });
+  return new Response(JSON.stringify({ defaultMaxClients: 0, agentsUpdated: 0, served: 0 }), { status: 200 });
+}) as typeof fetch;
+
 describe.skipIf(!up)('assignment setting (Postgres)', () => {
   beforeAll(async () => {
     migrate(DB);
@@ -23,7 +33,7 @@ describe.skipIf(!up)('assignment setting (Postgres)', () => {
     const { buildApp } = await import('../../src/app.js');
     const { settingsRoutes } = await import('../../src/modules/settings/routes.js');
     app = await buildApp({ modulesDir: path.join(here, 'no-modules') });
-    await app.register(settingsRoutes({ fetch: fetchJwks, rateLimitMax: 100_000 }));
+    await app.register(settingsRoutes({ fetch: fetchJwks, rateLimitMax: 100_000, servicesFetch }));
     await app.ready();
   }, 120_000);
 
@@ -34,6 +44,8 @@ describe.skipIf(!up)('assignment setting (Postgres)', () => {
 
   beforeEach(async () => {
     await prisma.$executeRawUnsafe('TRUNCATE TABLE "settings"');
+    authCalls.length = 0;
+    authUp = true;
     await resetChat(prisma);
   });
 
@@ -43,6 +55,18 @@ describe.skipIf(!up)('assignment setting (Postgres)', () => {
     expect((await prisma.setting.findUniqueOrThrow({ where: { key: 'assignment' } })).value).toEqual({ defaultMaxClients: 12 });
     const get = await app.inject({ url: '/settings/assignment', headers: bearer(people.admin) });
     expect(get.json()).toEqual({ defaultMaxClients: 12 });
+    // Spec 02 F3: the limit takes effect in auth, which assigns the clients.
+    expect(authCalls).toEqual([
+      { url: expect.stringMatching(/\/internal\/settings\/assignment$/), method: 'PUT', auth: 'Bearer svc', body: { defaultMaxClients: 12 } },
+    ]);
+  });
+
+  it('auth down: the limit is not saved, so core-api and auth never disagree', async () => {
+    authUp = false;
+    const put = await app.inject({ method: 'PUT', url: '/settings/assignment', headers: bearer(people.admin), payload: { defaultMaxClients: 12 } });
+    expect(put.statusCode).toBe(500);
+    expect(put.json().error.message).toMatch(/limit was not changed/);
+    expect(await prisma.setting.findUnique({ where: { key: 'assignment' } })).toBeNull();
   });
 
   it('reads the seeded `assignment` row', async () => {

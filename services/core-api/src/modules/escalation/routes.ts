@@ -40,6 +40,8 @@ export function escalationRoutes(authOptions: AuthPluginOptions & { servicesFetc
         const agent = await p.directoryUser.findUnique({ where: { userId: me.userId } });
         if (!agent?.reportsTo) throw new AppError('INVALID_STATE', 'Agent has no assigned manager');
 
+        // Two escalations sent at once both pass the check above; the partial unique index
+        // (one Open per conversation) stops the second, which is the same 409, not a 500.
         const esc = await p.$transaction(async (tx) => {
           const created = await tx.escalation.create({
             data: {
@@ -62,6 +64,9 @@ export function escalationRoutes(authOptions: AuthPluginOptions & { servicesFetc
             include: { attachment: true },
           });
           return { ...created, note };
+        }).catch((e: unknown) => {
+          if ((e as { code?: string })?.code === 'P2002') throw new AppError('CONFLICT', 'This conversation already has an open escalation');
+          throw e;
         });
         const [noteDto] = await messageDtos([esc.note]);
         chatEvents.emit('message', { conversationId: id, message: noteDto!, senderUserId: null });
@@ -129,10 +134,14 @@ export function escalationRoutes(authOptions: AuthPluginOptions & { servicesFetc
         if (esc.status !== 'Open') throw new AppError('INVALID_STATE', 'Escalation is already resolved');
 
         const updated = await p.$transaction(async (tx) => {
-          const res = await tx.escalation.update({
-            where: { id },
+          // Only an Open escalation moves: a second resolve sent at once finds none and stops,
+          // instead of writing a second "resolved" line into the client's chat.
+          const moved = await tx.escalation.updateMany({
+            where: { id, status: 'Open' },
             data: { status: 'Resolved', resolvedByUserId: req.user!.userId, resolvedAt: new Date() },
           });
+          if (moved.count === 0) throw new AppError('INVALID_STATE', 'Escalation is already resolved');
+          const res = await tx.escalation.findUniqueOrThrow({ where: { id } });
           await tx.message.create({
             data: {
               id: uuidv7(),

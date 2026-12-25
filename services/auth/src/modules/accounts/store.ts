@@ -1,6 +1,6 @@
 import type { PrismaClient } from '@prisma/client';
 import { db } from '../../shared/db.js';
-import { lockAssignment, serveQueue } from '../assignment/assign.js';
+import { getDefaultMaxClients, lockAssignment, serveQueue } from '../assignment/assign.js';
 import { eventsForUpdate, writeUserEvent } from '../directory/outbox.js';
 import type { Role, StoredUser } from '../login/store.js';
 
@@ -23,6 +23,7 @@ export interface NewAccount {
   passwordHash: string;
   role: 'Manager' | 'Agent';
   reportsTo: string;
+  // Agents: null follows the Admin's default limit; a number is the agent's own limit.
   maxClients: number | null;
 }
 
@@ -32,6 +33,8 @@ export interface AccountPatch {
   reportsTo?: string | null;
   status?: 'Active' | 'Deactivated';
   maxClients?: number | null;
+  // With a role change to Agent and no limit given: follow the Admin's default limit.
+  useDefaultLimit?: true;
   // Set with a role change to or from Agent, or by the agent (PUT /me/availability).
   availability?: 'Available' | 'Away' | null;
 }
@@ -117,7 +120,13 @@ function prismaStore(p: PrismaClient): AccountsStore {
               role: a.role,
               reportsTo: a.reportsTo,
               mustChangePassword: true,
-              ...(a.role === 'Agent' ? { availability: 'Available' as const, maxClients: a.maxClients } : {}),
+              ...(a.role === 'Agent'
+                ? {
+                    availability: 'Available' as const,
+                    maxClients: a.maxClients ?? (await getDefaultMaxClients(tx)),
+                    maxClientsCustom: a.maxClients != null,
+                  }
+                : {}),
             },
             include,
           });
@@ -139,7 +148,15 @@ function prismaStore(p: PrismaClient): AccountsStore {
           if (patch.role !== undefined) data.role = patch.role;
           if (patch.reportsTo !== undefined) data.reportsTo = patch.reportsTo;
           if (patch.status !== undefined) data.status = patch.status;
-          if (patch.maxClients !== undefined) data.maxClients = patch.maxClients;
+          if (patch.maxClients !== undefined) {
+            data.maxClients = patch.maxClients;
+            // A limit set by a person is the agent's own; clearing it (role change away) resets.
+            data.maxClientsCustom = patch.maxClients !== null;
+          }
+          if (patch.useDefaultLimit) {
+            data.maxClients = await getDefaultMaxClients(tx);
+            data.maxClientsCustom = false;
+          }
           if (patch.availability !== undefined) data.availability = patch.availability;
           // Changes that can free or add room re-run assignment (spec 03 section 5.1): an agent
           // set Available, reactivated or given a higher limit, a role change, a client moved.

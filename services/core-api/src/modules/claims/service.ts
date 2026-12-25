@@ -1,7 +1,7 @@
 import { Prisma, type Claim, type ClaimDocument, type ClaimEvent, type ClaimStatus, type ClaimType, type PrismaClient, type RewardStatus } from '@prisma/client';
 import { AppError } from '../../errors.js';
 import { prisma } from '../estimates/service.js';
-import { historyOf, manilaToday, statusOn } from '../policies/service.js';
+import { historyOf, manilaToday, rowOn, statusOn } from '../policies/service.js';
 import { loadFullRules } from '../rewards/service.js';
 
 // Claims service (T040, T041; stories D1, D2, D3, G5).
@@ -16,7 +16,17 @@ export type ClaimWithRelations = Claim & {
   events: ClaimEvent[];
 };
 
-export function toClaimClient(c: ClaimWithRelations) {
+// Who made each timeline change (spec 02 D3: "who, when and note"), from the directory copy.
+type Names = Map<string, string>;
+const actorOf = (userId: string, names: Names) => (names.has(userId) ? { id: userId, fullName: names.get(userId)! } : null);
+async function namesFor(p: PrismaClient, claims: ClaimWithRelations[]): Promise<Names> {
+  const ids = [...new Set(claims.flatMap((c) => c.events.map((e) => e.actorUserId)))];
+  if (ids.length === 0) return new Map();
+  const rows = await p.directoryUser.findMany({ where: { userId: { in: ids } }, select: { userId: true, fullName: true } });
+  return new Map(rows.map((r) => [r.userId, r.fullName]));
+}
+
+export function toClaimClient(c: ClaimWithRelations, names: Names = new Map()) {
   return {
     id: c.id,
     claimNumber: c.claimNumber,
@@ -40,17 +50,20 @@ export function toClaimClient(c: ClaimWithRelations) {
       fromStatus: e.fromStatus,
       toStatus: e.toStatus,
       note: e.note,
+      actor: actorOf(e.actorUserId, names),
       createdAt: e.createdAt.toISOString(),
     })),
     payoutDueDate: c.payoutDueDate ? dateOnly(c.payoutDueDate) : null,
     payoutDelayDays: c.payoutDelayDays,
     reasonLabel: c.payoutDelayDays > 0 ? 'Based on your Rewards activity' : null,
+    submittedAt: c.submittedAt?.toISOString() ?? null,
+    decidedAt: c.decidedAt?.toISOString() ?? null,
     createdAt: c.createdAt.toISOString(),
   };
 }
 
 /** Staff view: NEVER includes payoutDueDate, payoutDelayDays, or reward fields. */
-export function toClaimStaff(c: ClaimWithRelations, clientName: string) {
+export function toClaimStaff(c: ClaimWithRelations, clientName: string, names: Names = new Map()) {
   return {
     id: c.id,
     claimNumber: c.claimNumber ?? 'DRAFT',
@@ -74,8 +87,12 @@ export function toClaimStaff(c: ClaimWithRelations, clientName: string) {
       fromStatus: e.fromStatus,
       toStatus: e.toStatus,
       note: e.note,
+      actor: actorOf(e.actorUserId, names),
       createdAt: e.createdAt.toISOString(),
     })),
+    // Spec 02 D3: the agent sees the approval date (decidedAt), never the payout date.
+    submittedAt: c.submittedAt?.toISOString() ?? null,
+    decidedAt: c.decidedAt?.toISOString() ?? null,
     createdAt: c.createdAt.toISOString(),
   };
 }
@@ -85,6 +102,21 @@ const claimInclude = {
   documents: { orderBy: { createdAt: 'asc' as const } },
   events: { orderBy: { createdAt: 'asc' as const } },
 };
+
+// Spec 02 D1: an Active policy (checked when the claim is filed), an event date not in the future,
+// and an amount not above the coverage. The amount must also be whole centavos: the database keeps
+// 2 decimals, so 0.001 would round to 0 and fail its check with a 500. D1 says nothing about events
+// before the policy's start date, so those are allowed (question in BUG-2026-12-24-7).
+function checkClaimInput(policy: { status: string; coverageAmount: unknown }, eventDt: Date, amount: number, now: Date, filing: boolean) {
+  if (filing && policy.status !== 'Active') throw new AppError('VALIDATION', 'Claims can only be filed on an active policy');
+  if (eventDt > manilaToday(now)) throw new AppError('VALIDATION', 'Event date cannot be in the future');
+  if (amount < 0.01 || Math.abs(Math.round(amount * 100) - amount * 100) > 1e-6) {
+    throw new AppError('VALIDATION', 'Enter an amount of at least 0.01 with up to 2 decimals');
+  }
+  if (amount > Number(policy.coverageAmount)) {
+    throw new AppError('VALIDATION', 'Amount requested cannot exceed policy coverage');
+  }
+}
 
 export async function createClaim(
   clientUserId: string,
@@ -96,20 +128,9 @@ export async function createClaim(
   if (!policy || policy.clientUserId !== clientUserId) throw new AppError('NOT_FOUND', 'Policy not found');
 
   const eventDt = new Date(`${input.eventDate}T00:00:00.000Z`);
-  if (eventDt > manilaToday(now)) throw new AppError('VALIDATION', 'Event date cannot be in the future');
-  if (input.amountRequested > Number(policy.coverageAmount)) {
-    throw new AppError('VALIDATION', 'Amount requested cannot exceed policy coverage');
-  }
+  checkClaimInput(policy, eventDt, input.amountRequested, now, true);
 
-  // Two claims started at once can read the same next number: the unique index rejects the
-  // second, which then retries with a fresh number.
-  for (let attempt = 1; ; attempt++) {
-    try {
-      return await createDraft(p, clientUserId, input, eventDt);
-    } catch (err) {
-      if (attempt >= 5 || !isUnique(err)) throw err;
-    }
-  }
+  return createDraft(p, clientUserId, input, eventDt);
 }
 
 const FIRST_CLAIM_NUMBER = 1042;
@@ -133,7 +154,6 @@ async function createDraft(
   const claim = await p.$transaction(async (tx) => {
     const created = await tx.claim.create({
       data: {
-        claimNumber: await nextClaimNumber(tx),
         clientUserId,
         policyId: input.policyId,
         claimType: input.claimType,
@@ -149,7 +169,20 @@ async function createDraft(
     return tx.claim.findUniqueOrThrow({ where: { id: created.id }, include: claimInclude });
   });
 
-  return toClaimClient(claim);
+  return toClaimClient(claim, await namesFor(p, [claim]));
+}
+
+/** The client's open claims (Submitted, Under review, Needs info), newest first, for the dashboard (F4). */
+export async function openClaimsOf(clientUserId: string) {
+  const p = await prisma();
+  const rows = await p.claim.findMany({
+    where: { clientUserId, status: { in: ['Submitted', 'UnderReview', 'NeedsInfo'] } },
+    orderBy: { createdAt: 'desc' },
+    take: 5,
+    include: claimInclude,
+  });
+  const names = await namesFor(p, rows);
+  return rows.map((r) => toClaimClient(r, names));
 }
 
 export async function listClientClaims(clientUserId: string) {
@@ -159,8 +192,9 @@ export async function listClientClaims(clientUserId: string) {
     orderBy: { createdAt: 'desc' },
     include: claimInclude,
   });
+  const names = await namesFor(p, rows);
   return {
-    items: rows.map(toClaimClient),
+    items: rows.map((r) => toClaimClient(r, names)),
     counts: {
       total: rows.length,
       open: rows.filter((r) => ['Submitted', 'UnderReview', 'NeedsInfo'].includes(r.status)).length,
@@ -174,7 +208,7 @@ export async function getClientClaim(clientUserId: string, id: string) {
   const p = await prisma();
   const c = await p.claim.findUnique({ where: { id }, include: claimInclude });
   if (!c || c.clientUserId !== clientUserId) throw new AppError('NOT_FOUND', 'Claim not found');
-  return toClaimClient(c);
+  return toClaimClient(c, await namesFor(p, [c]));
 }
 
 export async function updateClientClaim(
@@ -190,11 +224,8 @@ export async function updateClientClaim(
     throw new AppError('INVALID_STATE', 'Claim can only be edited in Draft or NeedsInfo');
   }
   const eventDt = input.eventDate ? new Date(`${input.eventDate}T00:00:00.000Z`) : c.eventDate;
-  if (eventDt > manilaToday(now)) throw new AppError('VALIDATION', 'Event date cannot be in the future');
   const amt = input.amountRequested ?? Number(c.amountRequested);
-  if (amt > Number(c.policy.coverageAmount)) {
-    throw new AppError('VALIDATION', 'Amount requested cannot exceed policy coverage');
-  }
+  checkClaimInput(c.policy, eventDt, amt, now, false);
 
   const updated = await p.claim.update({
     where: { id },
@@ -206,8 +237,10 @@ export async function updateClientClaim(
     },
     include: claimInclude,
   });
-  return toClaimClient(updated);
+  return toClaimClient(updated, await namesFor(p, [updated]));
 }
+
+const MAX_CLAIM_DOCUMENTS = 10;
 
 export async function addClaimDocument(
   clientUserId: string,
@@ -217,6 +250,14 @@ export async function addClaimDocument(
   const p = await prisma();
   const c = await p.claim.findUnique({ where: { id } });
   if (!c || c.clientUserId !== clientUserId) throw new AppError('NOT_FOUND', 'Claim not found');
+  // Documents belong to the claim the client is still writing (or answering, when the agent asks
+  // for more information). A decided claim stays as it was decided.
+  if (c.status !== 'Draft' && c.status !== 'NeedsInfo') {
+    throw new AppError('INVALID_STATE', 'Documents can only be added while the claim is a Draft or needs more information');
+  }
+  if ((await p.claimDocument.count({ where: { claimId: id } })) >= MAX_CLAIM_DOCUMENTS) {
+    throw new AppError('VALIDATION', `A claim can have at most ${MAX_CLAIM_DOCUMENTS} documents`);
+  }
   const created = await p.claimDocument.create({
     data: { claimId: id, uploadedByUserId: clientUserId, ...doc },
   });
@@ -229,19 +270,46 @@ export async function addClaimDocument(
   };
 }
 
+// Two requests can read the same status and both pass the checks above. Each move is therefore
+// conditional on the status that was read: the second finds no row and stops, so a claim never gets
+// two decisions (Rejected, then Approved) or a duplicate history line.
+const CHANGED = 'This claim changed while you were working on it. Reload to see where it is now.';
+async function moveClaim(tx: Prisma.TransactionClient, id: string, from: ClaimStatus, data: Record<string, unknown>): Promise<boolean> {
+  const r = await tx.claim.updateMany({ where: { id, status: from }, data });
+  return r.count === 1;
+}
+
 export async function submitClaim(clientUserId: string, id: string) {
   const p = await prisma();
   const c = await p.claim.findUnique({ where: { id }, include: claimInclude });
   if (!c || c.clientUserId !== clientUserId) throw new AppError('NOT_FOUND', 'Claim not found');
-  if (c.status === 'Submitted') return toClaimClient(c); // idempotent
+  if (c.status === 'Submitted') return toClaimClient(c, await namesFor(p, [c])); // idempotent
   if (c.status !== 'Draft') throw new AppError('INVALID_STATE', 'Only Draft claims can be submitted');
+  // A draft can wait while its policy lapses or is cancelled: D1 files claims on an active policy,
+  // so the check that ran when the draft was created runs again at submit.
+  const policy = await p.policy.findUnique({ where: { id: c.policyId }, select: { status: true } });
+  if (policy?.status !== 'Active') {
+    throw new AppError('VALIDATION', 'This policy is no longer active, so the claim cannot be submitted. Ask your agent for help.');
+  }
 
-  const updated = await p.$transaction(async (tx) => {
-    await tx.claim.update({ where: { id }, data: { status: 'Submitted' } });
-    await tx.claimEvent.create({ data: { claimId: id, actorUserId: clientUserId, fromStatus: 'Draft', toStatus: 'Submitted' } });
-    return tx.claim.findUniqueOrThrow({ where: { id }, include: claimInclude });
-  });
-  return toClaimClient(updated);
+  // Submit creates the CLM- number (spec 02 D1, spec 04). Two claims submitted at once can read the
+  // same next number: the unique index rejects the second, which then retries with a fresh number.
+  const agent = (await p.directoryUser.findUnique({ where: { userId: clientUserId }, select: { reportsTo: true } }))?.reportsTo ?? null;
+  for (let attempt = 1; ; attempt++) {
+    try {
+      const updated = await p.$transaction(async (tx) => {
+        // A repeated submit that lost the race is still a success: the claim is Submitted.
+        const data = { status: 'Submitted', submittedAt: new Date(), claimNumber: await nextClaimNumber(tx), assignedAgentUserId: agent };
+        if (await moveClaim(tx, id, 'Draft', data)) {
+          await tx.claimEvent.create({ data: { claimId: id, actorUserId: clientUserId, fromStatus: 'Draft', toStatus: 'Submitted' } });
+        }
+        return tx.claim.findUniqueOrThrow({ where: { id }, include: claimInclude });
+      });
+      return toClaimClient(updated, await namesFor(p, [updated]));
+    } catch (err) {
+      if (attempt >= 5 || !isUnique(err)) throw err;
+    }
+  }
 }
 
 export async function replyClaim(clientUserId: string, id: string, note: string) {
@@ -251,13 +319,13 @@ export async function replyClaim(clientUserId: string, id: string, note: string)
   if (c.status !== 'NeedsInfo') throw new AppError('INVALID_STATE', 'Claim is not awaiting information');
 
   const updated = await p.$transaction(async (tx) => {
-    await tx.claim.update({ where: { id }, data: { status: 'UnderReview' } });
+    if (!(await moveClaim(tx, id, 'NeedsInfo', { status: 'UnderReview' }))) throw new AppError('INVALID_STATE', CHANGED);
     await tx.claimEvent.create({
       data: { claimId: id, actorUserId: clientUserId, fromStatus: 'NeedsInfo', toStatus: 'UnderReview', note },
     });
     return tx.claim.findUniqueOrThrow({ where: { id }, include: claimInclude });
   });
-  return toClaimClient(updated);
+  return toClaimClient(updated, await namesFor(p, [updated]));
 }
 
 export function computePayoutDates(params: {
@@ -288,7 +356,8 @@ export async function listAgentClaims(agentUserId: string, status?: ClaimStatus)
     orderBy: { createdAt: 'desc' },
     include: claimInclude,
   });
-  return { items: rows.map((r) => toClaimStaff(r, names.get(r.clientUserId) ?? 'Client')) };
+  const actors = await namesFor(p, rows);
+  return { items: rows.map((r) => toClaimStaff(r, names.get(r.clientUserId) ?? 'Client', actors)) };
 }
 
 export async function getAgentClaim(agentUserId: string, id: string) {
@@ -297,7 +366,7 @@ export async function getAgentClaim(agentUserId: string, id: string) {
   if (!c || c.status === 'Draft') throw new AppError('NOT_FOUND', 'Claim not found');
   const client = await p.directoryUser.findUnique({ where: { userId: c.clientUserId } });
   if (!client || client.reportsTo !== agentUserId) throw new AppError('NOT_FOUND', 'Claim not found');
-  return toClaimStaff(c, client.fullName);
+  return toClaimStaff(c, client.fullName, await namesFor(p, [c]));
 }
 
 export async function decideClaim(
@@ -318,6 +387,8 @@ export async function decideClaim(
 
   let toStatus: ClaimStatus;
   let extraData: Record<string, unknown> = {};
+  // The status history row behind a payout delay, logged as a PayoutDelay effect (spec 02 G5, spec 04).
+  let delayCause: { historyId: string; days: number } | null = null;
 
   if (input.action === 'StartReview') {
     if (c.status !== 'Submitted') throw new AppError('INVALID_STATE', 'Claim must be Submitted to start review');
@@ -346,6 +417,8 @@ export async function decideClaim(
     ]);
     const standardProcessingDays = Number((procRow?.value as { standardProcessingDays?: number } | undefined)?.standardProcessingDays ?? 7);
     const payout = computePayoutDates({ approvalDate, standardProcessingDays, history, rules });
+    const cause = rowOn(history, approvalDate);
+    if (payout.payoutDelayDays > 0 && cause) delayCause = { historyId: cause.id, days: payout.payoutDelayDays };
     toStatus = 'Approved';
     extraData = {
       amountApproved: amt,
@@ -359,12 +432,25 @@ export async function decideClaim(
   if (toStatus === 'Paid') extraData.paidAt = now;
 
   const updated = await p.$transaction(async (tx) => {
-    await tx.claim.update({ where: { id }, data: { status: toStatus, ...extraData } });
+    if (!(await moveClaim(tx, id, c.status, { status: toStatus, ...extraData }))) throw new AppError('INVALID_STATE', CHANGED);
     await tx.claimEvent.create({
       data: { claimId: id, actorUserId: agentUserId, fromStatus: c.status, toStatus, note: input.note?.trim() ?? null },
     });
+    if (delayCause) {
+      const effect = await tx.rewardEffect.create({
+        data: {
+          clientUserId: c.clientUserId,
+          historyId: delayCause.historyId,
+          kind: 'PayoutDelay',
+          claimId: id,
+          days: delayCause.days,
+          reasonLabel: 'Based on your Rewards activity',
+        },
+      });
+      await tx.claim.update({ where: { id }, data: { rewardEffectId: effect.id } });
+    }
     return tx.claim.findUniqueOrThrow({ where: { id }, include: claimInclude });
   });
 
-  return toClaimStaff(updated, client.fullName);
+  return toClaimStaff(updated, client.fullName, await namesFor(p, [updated]));
 }

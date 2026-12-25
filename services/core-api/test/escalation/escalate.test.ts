@@ -61,4 +61,19 @@ describe.skipIf(!up)('agent escalation (Postgres)', () => {
     const again = await app.inject({ method: 'POST', url: `/conversations/${conv}/escalate`, headers: bearer(people.agentA), payload: { reason: 'Again' } });
     expect(again.statusCode).toBe(409);
   });
+
+  // Guards the races where escalating twice at once answered 500, and resolving twice at once
+  // wrote two "resolved" lines into the client's chat.
+  it('escalate and resolve sent together: one wins, the rest get 409, the chat gets one line each', async () => {
+    const conv = (await app.inject({ method: 'GET', url: '/conversations', headers: bearer(people.elena) })).json().items[0].id as string;
+    const send = () => app.inject({ method: 'POST', url: `/conversations/${conv}/escalate`, headers: bearer(people.agentA), payload: { reason: 'Race' } });
+    const sent = await Promise.all([send(), send(), send()]);
+    expect(sent.map((r) => r.statusCode).sort()).toEqual([201, 409, 409]);
+    const id = sent.find((r) => r.statusCode === 201)!.json().id as string;
+    const resolve = () => app.inject({ method: 'POST', url: `/escalations/${id}/resolve`, headers: bearer(people.manager), payload: {} });
+    const done = await Promise.all([resolve(), resolve(), resolve()]);
+    expect(done.map((r) => r.statusCode).sort()).toEqual([200, 409, 409]);
+    const lines = await prisma.message.count({ where: { conversationId: conv, kind: 'System', body: { startsWith: 'Escalation resolved' } } });
+    expect(lines).toBe(1);
+  });
 });

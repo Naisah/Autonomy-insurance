@@ -18,20 +18,21 @@ The services only read `.env` through `--env-file=.env`. Step 4 and a manager's 
 1. **Client Sign-in & Chat (Web + Mobile)**:
    - Sign in as a seeded Client (e.g., Elena Rostova).
    - Open **Chat**, send a message, and see it arrive in the Agent's desk in real time.
+   - Click **Attach** and send a JPEG, PNG or PDF (up to 5 MB). The agent sees the file in the same chat and can open it.
 2. **AI Assistant & Handoff**:
    - Open `/client/assistant`, ask *"What is a beneficiary?"*, then click **Talk to my agent** and show the single summary message in the Agent chat.
 3. **Estimate → Policy**:
    - Open **Estimate**, adjust age/coverage/term (live premium updates with zero network calls and no discount line), and click **Send to agent**.
    - Sign in as the Client's Agent, open **Estimates**, and click **Approve** to generate the active policy and 12-month payment schedule.
 4. **Rewards App (SSO & Extension)**:
-   - Open **Autonomy Rewards**, sign in via SSO (or seeded client), generate/record steps to reach Silver/Gold, and click **Close period now (Demo)** so the sync chip turns **Synced**.
+   - Open **Autonomy Rewards**, sign in via SSO (or seeded client), record steps or tap **Generate sample steps (Demo)** on Home to reach Silver/Gold, then on **Status** tap **Close period now (Demo)** so the sync chip turns **Synced** at once. Without the button, results are sent when the level changes and when each day closes.
    - Return to the Client's **Policy** screen and show the extended effective due date (`"Based on your Rewards activity"`).
 5. **Claims**:
-   - Client files a claim on `/client/claims` and submits it.
+   - Client files a claim on `/client/claims`: policy, details, an optional document (name and size only), **Save draft**, then **Review claim** and **Submit claim**. Pick the event date (not in the future) and an amount up to the coverage, with at most 2 decimals.
    - Agent reviews on `/agent/claims` (note: zero reward fields or payout date shown to the agent) and approves it.
    - Client sees the computed `payoutDueDate` on their claim details.
 6. **Manager & Admin**:
-   - Agent escalates a chat; Manager views `/manager`, resolves or reassigns the client within the team.
+   - Agent escalates a chat; the client sees "A manager has been added to this chat" (the reason stays between agent and manager). Manager views `/manager`, resolves or reassigns the client within the team.
    - Admin opens `/admin`, creates a new Agent account (temporary password shown once), and updates `standardProcessingDays`.
 
 ## 4. Smoke Test Before the Talk (T110)
@@ -39,4 +40,4 @@ With the four services from section 2 running on freshly reset data, run the bro
 ```powershell
 $env:E2E_STACK='1'; npx playwright test demo-stack; $env:E2E_STACK=$null
 ```
-It signs in as each role, sends a chat message that reaches the agent live, sends an estimate that the agent approves into a policy, files a claim that the agent approves, opens the manager's Escalations and Reports, and has the Admin create a staff account. These flows change the demo data (a new estimate, policy, claim, chat message and a `smoke.manager.*` account), so run the one-command reset again before presenting. Without `E2E_STACK=1` the spec is skipped, so the usual `npx playwright test` is unaffected.
+It signs in as each role, sends a chat message that reaches the agent live, sends an estimate that the agent approves into a policy, files a claim that the agent approves, opens the manager's Escalations and Reports, has the Admin create a staff account, and checks that every page fits a 360 px phone screen. These flows change the demo data (a new estimate, policy, claim, chat message and a `smoke.manager.*` account), so run the one-command reset again before presenting. Without `E2E_STACK=1` the spec is skipped, so the usual `npx playwright test` is unaffected.

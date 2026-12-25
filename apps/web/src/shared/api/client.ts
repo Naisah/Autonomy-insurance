@@ -4,6 +4,7 @@
 //
 // 401 rule (spec 06 section 2): refresh once, retry once, then report the session as expired.
 import type { paths } from '../../../../../packages/contracts/generated/ts/api';
+import { words } from '../ui/words';
 
 export type ApiPath = keyof paths & string;
 type Method = 'get' | 'post' | 'put' | 'patch' | 'delete';
@@ -99,7 +100,20 @@ async function toError(res: Response): Promise<ApiError> {
   const e = body.error ?? {};
   // A proxy or host answering for a stopped server sends no error body.
   if (!body.error && res.status >= 502) return new ApiError(res.status, 'UNAVAILABLE', OFFLINE_MESSAGE);
-  return new ApiError(res.status, e.code ?? 'INTERNAL', e.message ?? 'Something went wrong', e.fields ?? {}, e.requestId, e.retryAfterSeconds);
+  return new ApiError(res.status, e.code ?? 'INTERNAL', readable(e.message, e.fields), e.fields ?? {}, e.requestId, e.retryAfterSeconds);
+}
+
+// "Invalid request" says nothing a person can fix. Pages show only the message, so when the server
+// names fields, say the first one: "Standard processing days: Enter 1 or more".
+const GENERIC = new Set(['Invalid request', 'Invalid input', 'Validation failed']);
+export function readable(message: string | undefined, fields: Record<string, string> | undefined): string {
+  const first = Object.entries(fields ?? {})[0];
+  if ((!message || GENERIC.has(message)) && first) {
+    const [name, text] = first;
+    const field = name === '_' ? '' : words(name.split('.').pop() ?? name);
+    return field ? `${field}: ${text}` : text;
+  }
+  return message ?? 'Something went wrong';
 }
 
 /** A network failure (server down, no connection) as an ApiError with status 0. An abort stays an abort. */

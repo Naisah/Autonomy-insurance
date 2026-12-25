@@ -84,8 +84,10 @@ class _SignInScreenState extends State<SignInScreen> {
         AuthField(label: 'Password', controller: password, obscure: true),
         PrimaryButton(label: blocked ? 'Try again in ${formatCountdown(secondsLeft)}' : 'Sign in', busy: busy, onPressed: blocked ? null : submit),
         const SizedBox(height: AppSpacing.gutterMd),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.center,
+        // Wrap, not Row: on a 360 dp phone the two do not fit on one line.
+        Wrap(
+          alignment: WrapAlignment.center,
+          crossAxisAlignment: WrapCrossAlignment.center,
           children: [
             Text('New to Autonomy Insurance?', style: AppText.bodyMd),
             TextButton(

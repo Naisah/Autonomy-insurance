@@ -94,7 +94,7 @@ describe('Admin accounts (Roles tab)', () => {
     wrap(<AccountsView />);
     const input = await screen.findByLabelText('Client limit for Maya Santos');
     fireEvent.change(input, { target: { value: '12' } });
-    fireEvent.click(within(input.closest('td')!).getByRole('button', { name: 'Save' }));
+    fireEvent.click(within(input.closest('td')!).getByRole('button', { name: /^Save limit for / }));
     await waitFor(() => expect(calls.find((c) => c.method === 'PATCH')?.body).toEqual({ maxClients: 12 }));
   });
 });
@@ -228,7 +228,7 @@ describe('Manager team reports', () => {
     expect(await screen.findByText('Team reports')).toBeInTheDocument();
     const input = await screen.findByLabelText('Client limit for Maya Santos');
     fireEvent.change(input, { target: { value: '8' } });
-    fireEvent.click(within(input.closest('tr')!).getByRole('button', { name: 'Save' }));
+    fireEvent.click(within(input.closest('tr')!).getByRole('button', { name: /^Save limit for / }));
     await waitFor(() => expect(calls.find((c) => c.method === 'PATCH')).toEqual({ method: 'PATCH', url: '/users/g1', body: { maxClients: 8 } }));
   });
 });

@@ -56,7 +56,8 @@ export function memoryAccountsStore(base: MemoryStore, sessions: ReturnType<type
         reportsTo: ref(a.reportsTo),
         waitingSince: null,
         availability: a.role === 'Agent' ? ('Available' as const) : null,
-        maxClients: a.maxClients,
+        // Like the Postgres store: no limit given follows the default (10 here).
+        maxClients: a.role === 'Agent' ? (a.maxClients ?? 10) : a.maxClients,
         createdAt: new Date(),
       };
       base.users.push(u);
@@ -70,6 +71,7 @@ export function memoryAccountsStore(base: MemoryStore, sessions: ReturnType<type
       if (patch.reportsTo !== undefined) u.reportsTo = ref(patch.reportsTo);
       if (patch.status !== undefined) u.status = patch.status;
       if (patch.maxClients !== undefined) u.maxClients = patch.maxClients;
+      if (patch.useDefaultLimit) u.maxClients = 10;
       if (patch.availability !== undefined) u.availability = patch.availability;
       if (patch.status === 'Deactivated') revokeAll(id);
       return view(u);

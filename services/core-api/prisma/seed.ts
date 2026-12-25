@@ -195,7 +195,7 @@ export async function seed(p: PrismaClient): Promise<void> {
   ) => {
     const c = await p.claim.create({
       data: {
-        claimNumber: num, clientUserId: client, policyId: pol.id, claimType: type, eventDate: day('2026-11-20'), amountRequested: new Prisma.Decimal(amount),
+        claimNumber: status === 'Draft' ? null : num, clientUserId: client, policyId: pol.id, claimType: type, eventDate: day('2026-11-20'), amountRequested: new Prisma.Decimal(amount),
         description: `Sample ${type === 'CriticalIllness' ? 'critical illness' : type.toLowerCase()} claim for the demo.`, status,
         assignedAgentUserId: status === 'Draft' ? null : agent, submittedAt: status === 'Draft' ? null : at('2026-12-01T03:00:00Z'), ...extra,
       },

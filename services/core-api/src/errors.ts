@@ -17,6 +17,6 @@ export class AppError extends Error {
   }
 }
 
-export function errorBody(code: ErrorCode, message: string, requestId: string) {
-  return { error: { code, message, requestId } };
+export function errorBody(code: ErrorCode, message: string, requestId: string, fields?: Record<string, string>) {
+  return { error: { code, message, requestId, ...(fields && Object.keys(fields).length ? { fields } : {}) } };
 }

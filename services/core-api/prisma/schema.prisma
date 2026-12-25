@@ -295,7 +295,7 @@ model PremiumScheduleItem {
 
 model Claim {
   id                     String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  claimNumber            String      @unique @map("claim_number")
+  claimNumber            String?     @unique @map("claim_number")
   clientUserId           String      @map("client_user_id") @db.Uuid
   policyId               String      @map("policy_id") @db.Uuid
   claimType              ClaimType   @map("claim_type")

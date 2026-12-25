@@ -30,6 +30,14 @@ describe('POST /auth/register', () => {
     expect(store.users).toHaveLength(0);
   });
 
+  // Guards the bug where the register form showed zod's "String must contain at most 100 character(s)".
+  it('says what is wrong with the name and email in plain words', async () => {
+    const long = await app.inject({ method: 'POST', url: '/auth/register', payload: { ...valid, fullName: 'N'.repeat(101), email: 'ana@' } });
+    expect(long.json().error.fields).toMatchObject({ fullName: 'Use 100 characters or fewer', email: 'Enter a valid email address' });
+    const short = await app.inject({ method: 'POST', url: '/auth/register', payload: { ...valid, fullName: 'A' } });
+    expect(short.json().error.fields.fullName).toBe('Use at least 2 characters');
+  });
+
   it('requires terms', async () => {
     const res = await app.inject({ method: 'POST', url: '/auth/register', payload: { ...valid, acceptTerms: false } });
     expect(res.statusCode).toBe(400);
