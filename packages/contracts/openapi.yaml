@@ -889,10 +889,10 @@ paths:
     post:
       tags: [Escalations]
       operationId: reassignClient
-      summary: Reassign a client to another agent in my team (Manager)
-      description: core-api checks the team, then calls auth `PUT /internal/users/{id}/reports-to`. The new agent sees the full history; the old agent loses access.
-      x-roles: [Manager]
-      x-stories: [F2, B4]
+      summary: Reassign a client to another agent (Manager within the team, Admin to any active agent)
+      description: core-api checks the team for a Manager (Admin may pick any active agent, spec 02 A4), then calls auth `PUT /internal/users/{id}/reports-to`. The new agent sees the full history; the old agent loses access. Moving a client to the agent they already have is a 400.
+      x-roles: [Manager, Admin]
+      x-stories: [F2, B4, A4]
       x-priority: Should
       requestBody:
         required: true

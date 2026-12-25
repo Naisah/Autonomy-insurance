@@ -47,13 +47,25 @@ describe.skipIf(!up)('client claim filing rules (Postgres)', () => {
     const est = (await app.inject({ method: 'POST', url: '/estimates', headers: bearer(people.elena), payload: { age: 30, coverageAmount: 2_000_000, termYears: 20 } })).json().id as string;
     await app.inject({ method: 'POST', url: `/estimates/${est}/send`, headers: bearer(people.elena) });
     policyId = (await app.inject({ method: 'POST', url: `/agent/estimates/${est}/approve`, headers: bearer(people.agentA) })).json().policy.id;
+    // Older events below are covered: the policy is given an earlier start.
+    await prisma.policy.update({ where: { id: policyId }, data: { startDate: new Date('2026-01-01T00:00:00Z') } });
   });
 
-  it('accepts a claim on a newly approved policy, as spec 02 D1 asks only for an Active policy', async () => {
-    const start = (await prisma.policy.findUniqueOrThrow({ where: { id: policyId } })).startDate;
-    const res = await file({ eventDate: '2026-07-01', amountRequested: 1000 });
-    expect(start > new Date('2026-07-01T00:00:00Z')).toBe(true);
-    expect(res.statusCode).toBe(201);
+  // BUG-2026-12-25-1: an event before the policy started is not covered. A policy approved today
+  // starts on the 1st of next month, so it takes no claims until then.
+  it('refuses an event before the policy started; the start date itself is covered', async () => {
+    await prisma.policy.update({ where: { id: policyId }, data: { startDate: new Date('2026-11-01T00:00:00Z') } });
+    const before = await file({ eventDate: '2026-10-31', amountRequested: 1000 });
+    expect(before.statusCode).toBe(400);
+    expect(before.json().error.message).toBe('The event date is before your policy started on 2026-11-01, so it is not covered');
+    expect((await file({ eventDate: '2026-11-01', amountRequested: 1000 })).statusCode).toBe(201);
+  });
+
+  it('a draft cannot be moved to a date before the policy started', async () => {
+    await prisma.policy.update({ where: { id: policyId }, data: { startDate: new Date('2026-11-01T00:00:00Z') } });
+    const id = (await file({ eventDate: '2026-11-02', amountRequested: 1000 })).json().id as string;
+    const res = await app.inject({ method: 'PATCH', url: `/claims/${id}`, headers: bearer(people.elena), payload: { eventDate: '2026-10-01' } });
+    expect(res.statusCode).toBe(400);
   });
 
   it('refuses amounts the database cannot store, with a message instead of 500', async () => {

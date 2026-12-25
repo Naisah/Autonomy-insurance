@@ -5,7 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { bearer, fetchJwks, migrate, people, reachable, resetChat, testDbUrl } from '../chat/helpers.js';
+import { bearer, fetchJwks, migrate, people, reachable, resetChat, testDbUrl, type Person } from '../chat/helpers.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const DB = testDbUrl('autonomy_core_reassign_test');
@@ -26,7 +26,7 @@ const servicesFetch = (async (url: string | URL, init: RequestInit = {}) => {
   return new Response(null, { status: authStatus });
 }) as typeof fetch;
 
-const reassign = (agentId: string, who = people.manager) =>
+const reassign = (agentId: string, who: Person = people.manager) =>
   app.inject({ method: 'POST', url: `/clients/${people.elena.userId}/reassign`, headers: bearer(who), payload: { agentId } });
 const agentOf = async () => (await prisma.directoryUser.findUniqueOrThrow({ where: { userId: people.elena.userId } })).reportsTo;
 
@@ -72,5 +72,25 @@ describe.skipIf(!up)('manager reassign (Postgres)', () => {
     await prisma.directoryUser.update({ where: { userId: people.agentB.userId }, data: { reportsTo: people.otherManager.userId } });
     expect((await reassign(people.agentB.userId)).statusCode).toBe(403);
     expect(sent).toEqual([]);
+  });
+
+  // BUG-2026-12-25-1: Admin can move a client to any active agent, in any team (spec 02 A4).
+  it('lets the Admin move a client to an agent in another team', async () => {
+    await prisma.directoryUser.update({ where: { userId: people.agentB.userId }, data: { reportsTo: people.otherManager.userId } });
+    expect((await reassign(people.agentB.userId, people.admin)).statusCode).toBe(204);
+    expect(await agentOf()).toBe(people.agentB.userId);
+  });
+
+  it('refuses a move to the agent the client already has, and to someone who is not an active agent', async () => {
+    expect((await reassign(people.agentA.userId, people.admin)).statusCode).toBe(400);
+    expect((await reassign(people.manager.userId, people.admin)).statusCode).toBe(404);
+    await prisma.directoryUser.update({ where: { userId: people.agentB.userId }, data: { status: 'Deactivated' } });
+    expect((await reassign(people.agentB.userId, people.admin)).statusCode).toBe(404);
+    expect(sent).toEqual([]);
+  });
+
+  it('agents and clients still cannot move clients', async () => {
+    expect((await reassign(people.agentB.userId, people.agentA)).statusCode).toBe(403);
+    expect((await reassign(people.agentB.userId, people.elena)).statusCode).toBe(403);
   });
 });

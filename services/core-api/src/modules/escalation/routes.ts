@@ -207,7 +207,9 @@ export function escalationRoutes(authOptions: AuthPluginOptions & { servicesFetc
 
     app.post(
       '/clients/:id/reassign',
-      { preHandler: [app.authenticateUser, allowRoles('Manager')] },
+      // Spec 02 A4: Admin may reassign a client to any active agent; a manager only within the team
+      // (B4). Admin never sees chats, so this route reads none (BUG-2026-12-25-1).
+      { preHandler: [app.authenticateUser, allowRoles('Manager', 'Admin')] },
       async (req, reply) => {
         const { id: clientId } = IdParams.parse(req.params);
         const { agentId } = ReassignBody.parse(req.body);
@@ -220,10 +222,12 @@ export function escalationRoutes(authOptions: AuthPluginOptions & { servicesFetc
         if (!targetAgent || targetAgent.role !== 'Agent' || targetAgent.status !== 'Active') {
           throw new AppError('NOT_FOUND', 'Target agent not found');
         }
-        if (targetAgent.reportsTo !== req.user!.userId) {
+        if (client.reportsTo === agentId) throw new AppError('VALIDATION', 'The client already has this agent');
+        const admin = req.user!.role === 'Admin';
+        if (!admin && targetAgent.reportsTo !== req.user!.userId) {
           throw new AppError('FORBIDDEN', 'Cannot reassign to an agent outside your team');
         }
-        if (client.reportsTo) {
+        if (!admin && client.reportsTo) {
           const currentAgent = await p.directoryUser.findUnique({ where: { userId: client.reportsTo } });
           if (currentAgent && currentAgent.reportsTo !== req.user!.userId) {
             throw new AppError('FORBIDDEN', 'Client is not in your team');

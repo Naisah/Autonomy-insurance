@@ -64,6 +64,8 @@ describe.skipIf(!up)('spec 02 claims and reward results (Postgres)', () => {
     const est = (await app.inject({ method: 'POST', url: '/estimates', headers: bearer(people.elena), payload: { age: 30, coverageAmount: 2_000_000, termYears: 20 } })).json().id as string;
     await app.inject({ method: 'POST', url: `/estimates/${est}/send`, headers: bearer(people.elena) });
     policyId = (await app.inject({ method: 'POST', url: `/agent/estimates/${est}/approve`, headers: bearer(people.agentA) })).json().policy.id;
+    // Claims below are for events after this start (an event before the start is refused).
+    await prisma.policy.update({ where: { id: policyId }, data: { startDate: new Date('2026-01-01T00:00:00Z') } });
   });
 
   describe('D1 file a claim', () => {

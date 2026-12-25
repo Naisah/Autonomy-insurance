@@ -37,3 +37,4 @@
 | Edge-case passes and fixes (BUG-2026-12-24-7) | Claude | 3 | A start-date rule for claims was not in spec 02 D1 and blocked claims on new policies; removed and asked in the bug file. Hidden text for screen readers doubled claim numbers in tests; used aria-label | not recorded | (pending) |
 | Spec 02 review, criterion by criterion (BUG-2026-12-24-8) | Claude | 3 | Found gaps by reading each criterion against the code and contract, not the tests; fixed only contradictions and listed unmet requirements and questions | not recorded | (pending) |
 | Build unmet spec 02 requirements (BUG-2026-12-24-9) | Claude | 3 | Claim form steps, Save draft, documents and review on web and phone; reward results sent without the demo button; default client limit kept by auth | not recorded | (pending) |
+| Three behaviour picks (BUG-2026-12-25-1) | Claude | 2 | Built the coordinator's suggested defaults where missing; each is a small change to undo | not recorded | (pending) |

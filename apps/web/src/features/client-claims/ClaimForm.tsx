@@ -11,6 +11,8 @@ export interface ClaimPolicy {
   id: string;
   policyNumber: string;
   status?: string;
+  /** First covered day, YYYY-MM-DD. Events before it are refused (BUG-2026-12-25-1). */
+  startDate?: string;
 }
 
 /** D1 files claims on an active policy only. */
@@ -73,6 +75,7 @@ export function ClaimForm({
     if (!policyId) return 'Choose a policy.';
     if (!eventDate) return 'Enter the event date.';
     if (eventDate > todayManila()) return 'The event date cannot be in the future.';
+    if (chosen?.startDate && eventDate < chosen.startDate) return `The event date is before your policy started on ${chosen.startDate}, so it is not covered.`;
     if (!amountRequested.trim() || !Number.isFinite(amount) || amount <= 0) return 'Enter an amount above ₱0.';
     if (!description.trim()) return 'Describe what happened.';
     return null;
@@ -240,7 +243,7 @@ export function ClaimForm({
         </label>
         <label className="block font-body text-body-sm">
           Event date
-          <input aria-label="Event date" type="date" max={todayManila()} value={eventDate} onChange={(e) => setEventDate(e.target.value)} className={field} />
+          <input aria-label="Event date" type="date" min={chosen?.startDate} max={todayManila()} value={eventDate} onChange={(e) => setEventDate(e.target.value)} className={field} />
         </label>
         <label className="block font-body text-body-sm">
           Amount requested (₱)
