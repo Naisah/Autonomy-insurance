@@ -198,6 +198,31 @@ void main() {
     expect(find.text('This day is locked after midnight.'), findsOneWidget);
   });
 
+  // Found on the emulator: an empty Save did nothing, and 99,999,999 steps showed only
+  // "Could not save steps." after rewards-api refused it (limit 200,000 a day).
+  testWidgets('steps that would be refused are named before anything is sent', (tester) async {
+    final api = _FakeRewardsApi();
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: RewardsHomeScreen(api: api))));
+    await tester.pumpAndSettle();
+    for (final (typed, message) in [
+      ('', 'Enter your steps for today.'),
+      ('12.5', 'Enter a whole number, like 8000.'),
+      ('-3', 'Enter a whole number, like 8000.'),
+      ('99999999', 'Enter 200,000 steps or fewer.'),
+    ]) {
+      await tester.enterText(find.byKey(const Key('steps-input')), typed);
+      await tester.tap(find.byKey(const Key('record-steps')));
+      await tester.pumpAndSettle();
+      expect(find.text(message), findsOneWidget, reason: typed);
+    }
+    expect(find.text('0 steps'), findsOneWidget);
+    await tester.enterText(find.byKey(const Key('steps-input')), '12,000');
+    await tester.tap(find.byKey(const Key('record-steps')));
+    await tester.pumpAndSettle();
+    expect(find.text('12000 steps'), findsOneWidget);
+    expect(find.text('Enter 200,000 steps or fewer.'), findsNothing);
+  });
+
   // Guards the bug where steps typed on a screen left open past midnight were saved to the
   // new day: the app did not say which day it meant, so the server used its own today.
   testWidgets('steps saved after midnight are refused for the old day, and the new day loads', (tester) async {
