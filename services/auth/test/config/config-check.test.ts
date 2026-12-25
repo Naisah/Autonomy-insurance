@@ -30,3 +30,16 @@ describe('production start-up check', () => {
     ).toEqual([]);
   });
 });
+
+describe('TRUST_PROXY', () => {
+  it('is a hop count; true or junk trusts no proxy', async () => {
+    const { trustedHops } = await import('../../src/app.js');
+    const one = trustedHops('1') as (a: string, hop: number) => boolean;
+    expect([one('10.0.0.1', 0), one('10.0.0.2', 1)]).toEqual([true, false]);
+    const two = trustedHops(' 2 ') as (a: string, hop: number) => boolean;
+    expect([two('a', 0), two('b', 1), two('c', 2)]).toEqual([true, true, false]);
+    expect(trustedHops('true')).toBe(false);
+    expect(trustedHops(undefined)).toBe(false);
+    expect(trustedHops('0')).toBe(false);
+  });
+});

@@ -34,11 +34,20 @@ async function loadModules(app: FastifyInstance, dir: string) {
   }
 }
 
+/** TRUST_PROXY as a hop count (1 to 9); anything else trusts no proxy. */
+export function trustedHops(v: string | undefined): ((address: string, hop: number) => boolean) | false {
+  if (!v || !/^[1-9]$/.test(v.trim())) return false;
+  const hops = Number(v.trim());
+  return (_address, hop) => hop < hops;
+}
+
 export async function buildApp(opts: BuildOptions = {}): Promise<FastifyInstance> {
   const app = Fastify({
     // Behind a host's proxy every request comes from the proxy's address, so the per-address
-    // limits would count all visitors together. TRUST_PROXY=true reads X-Forwarded-For instead.
-    trustProxy: process.env.TRUST_PROXY === 'true',
+    // limits would count all visitors together. TRUST_PROXY=<hops> reads X-Forwarded-For, trusting
+    // only the entries the host's own proxies added: `true` would trust them all, and anyone could
+    // then pick their own address by sending the header.
+    trustProxy: trustedHops(process.env.TRUST_PROXY),
     logger: opts.logger ? { redact: ['req.headers.authorization', 'req.headers.cookie'] } : false,
     genReqId: (req) => {
       const h = req.headers['x-request-id'];
