@@ -7,6 +7,7 @@ import 'package:mobile/features/claims/claims_api.dart';
 class _FakeAgentClaims implements AgentClaimsApi {
   String status = 'UnderReview';
   String? refuse;
+  bool offline = false;
   final decisions = <String>[];
 
   AgentClaimRow get _row => AgentClaimRow(
@@ -21,11 +22,15 @@ class _FakeAgentClaims implements AgentClaimsApi {
       );
 
   @override
-  Future<List<AgentClaimRow>> list() async => [_row];
+  Future<List<AgentClaimRow>> list() async {
+    if (offline) throw Exception('no network');
+    return [_row];
+  }
 
   @override
   Future<AgentClaimRow> decide(String id, {required String action, double? amountApproved, String? note}) async {
     await Future<void>.delayed(const Duration(milliseconds: 100));
+    if (offline) throw Exception('no network');
     if (refuse != null) {
       status = 'Rejected'; // someone else decided it meanwhile
       throw ClaimRefused(refuse!);
@@ -62,5 +67,22 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.textContaining('This claim changed while you were working on it'), findsOneWidget);
     expect(find.text('Approve'), findsNothing); // the claim is Rejected now, so no decision buttons
+  });
+
+  // Found on the emulator: with the network off, a decision swapped the whole screen for "Could
+  // not load claims", hiding the claim, the typed note and the message that it was not saved.
+  testWidgets('a decision with no network keeps the claim and the note on screen', (tester) async {
+    final api = _FakeAgentClaims();
+    await _open(tester, api);
+    expect(find.text('Amount requested: ₱50,000.00'), findsOneWidget);
+    expect(find.text('Disability · ₱50,000.00 · Under review'), findsOneWidget);
+    await tester.enterText(find.byKey(const Key('agent-claim-note')), 'Need the hospital bill');
+    api.offline = true;
+    await tester.tap(find.text('Request info'));
+    await tester.pumpAndSettle();
+    expect(find.text('Could not save the decision. Please try again.'), findsOneWidget);
+    expect(find.text('Could not load claims.'), findsNothing);
+    expect(find.text('Need the hospital bill'), findsOneWidget);
+    expect(api.decisions, isEmpty);
   });
 }

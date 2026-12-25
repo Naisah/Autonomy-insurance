@@ -55,6 +55,17 @@ class ChatController extends ChangeNotifier {
   String? _lastRead;
   bool _disposed = false;
 
+  /// Loads the history again after it failed. Without it a chat opened with no network stayed on
+  /// "Something went wrong" after the network came back, until the screen was closed and reopened.
+  Future<void> retry() async {
+    if (loading) return;
+    _set(() {
+      error = null;
+      loading = true;
+    });
+    await _loadHistory();
+  }
+
   Future<void> _loadHistory() async {
     try {
       final page = await rest.history(conversationId);
@@ -72,6 +83,7 @@ class ChatController extends ChangeNotifier {
 
   Future<void> _onConnect() async {
     _set(() => connection = ChatConnection.connected);
+    if (error != null && items.isEmpty) unawaited(retry());
     try {
       final res = await transport.request('conversation:join', {'conversationId': conversationId});
       if (res['ok'] != true) _set(() => revoked = true);

@@ -38,8 +38,10 @@ class _ClaimsScreenState extends State<ClaimsScreen> {
     super.dispose();
   }
 
-  Future<void> _load() async {
-    setState(() => _failed = false);
+  /// [quiet]: a refresh after an action. When it fails (no network), the list on screen stays and
+  /// the action's own message shows; it used to swap the whole screen for "Could not load claims".
+  Future<void> _load({bool quiet = false}) async {
+    if (!quiet) setState(() => _failed = false);
     try {
       final rows = await widget.api.list();
       if (!mounted) return;
@@ -50,7 +52,7 @@ class _ClaimsScreenState extends State<ClaimsScreen> {
         if (open != null) _selected = rows.where((r) => r.id == open.id).firstOrNull ?? open;
       });
     } catch (_) {
-      if (mounted) setState(() => _failed = true);
+      if (mounted && !(quiet && _items != null)) setState(() => _failed = true);
     }
   }
 
@@ -74,7 +76,7 @@ class _ClaimsScreenState extends State<ClaimsScreen> {
     } finally {
       if (mounted) setState(() => _replying = false);
     }
-    await _load();
+    await _load(quiet: true);
   }
 
   void _say(String text) => ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text(text)));
@@ -162,7 +164,7 @@ class _ClaimsScreenState extends State<ClaimsScreen> {
         _say(form.submit ? 'Could not file the claim. Check your connection and try again.' : 'Could not save the draft. Check your connection and try again.');
       }
     }
-    await _load();
+    await _load(quiet: true);
   }
 
   @override
