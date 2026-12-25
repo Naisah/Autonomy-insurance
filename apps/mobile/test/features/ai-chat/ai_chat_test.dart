@@ -1,5 +1,7 @@
 // T085b mobile AI tab: send appends both messages, waiting client can still use it,
 // handoff shows Waiting/Assigned text, 429 shows limit text, 503 keeps Talk to my agent, clear empties list.
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile/features/ai-chat/ai_api.dart';
@@ -13,6 +15,7 @@ class FakeAiApi implements AiApi {
   FakeAiApi([List<AiMessage>? initial]) : messages = List.of(initial ?? []);
   final List<AiMessage> messages;
   Object? nextError;
+  Future<void>? hold;
   String handoffStatus = 'Assigned';
   bool suggestHandoff = false;
   int cleared = 0;
@@ -22,6 +25,7 @@ class FakeAiApi implements AiApi {
 
   @override
   Future<AiReply> ask(String body) async {
+    if (hold != null) await hold;
     if (nextError != null) {
       final err = nextError!;
       nextError = null;
@@ -74,6 +78,22 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('What is a beneficiary?'), findsOneWidget);
+    expect(find.text('A beneficiary receives the death benefit.'), findsOneWidget);
+  });
+
+  testWidgets('a slow reply shows that the assistant is thinking', (tester) async {
+    final api = FakeAiApi();
+    final gate = Completer<void>();
+    api.hold = gate.future;
+    await pumpAi(tester, api: api);
+    await tester.enterText(find.byKey(const Key('ai-input')), 'What is a beneficiary?');
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('ai-send')));
+    await tester.pump();
+    expect(find.text('The assistant is thinking…'), findsOneWidget);
+    gate.complete();
+    await tester.pumpAndSettle();
+    expect(find.text('The assistant is thinking…'), findsNothing);
     expect(find.text('A beneficiary receives the death benefit.'), findsOneWidget);
   });
 

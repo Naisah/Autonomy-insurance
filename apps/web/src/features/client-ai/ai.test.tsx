@@ -89,8 +89,10 @@ describe('AiChat', () => {
     expect(sendBtn).toBeEnabled();
     fireEvent.click(sendBtn);
 
+    expect(screen.getByText('The assistant is thinking…')).toBeInTheDocument();
     expect(await screen.findByText('What is a beneficiary?')).toBeInTheDocument();
     expect(screen.getByText('The person who receives the benefit.')).toBeInTheDocument();
+    expect(screen.queryByText('The assistant is thinking…')).toBeNull();
     expect(screen.getByRole('button', { name: 'Talk to my agent' })).toHaveAttribute('data-highlighted', 'true');
   });
 

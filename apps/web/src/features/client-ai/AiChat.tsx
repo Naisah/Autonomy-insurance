@@ -197,6 +197,8 @@ export function AiChat() {
           {messages.map((m) => (
             <Bubble key={m.id} m={m} />
           ))}
+          {/* A slow provider can take up to 10 seconds; say something is happening. */}
+          {sending && <li className="font-body text-body-sm text-on-surface-muted">The assistant is thinking…</li>}
         </ul>
 
         <form onSubmit={(e) => void submit(e)} className="border-t border-outline p-gutter-sm">

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { api, ApiError } from '../../shared/api/client';
 import { useSession } from '../../shared/session/SessionContext';
 import { ErrorBanner } from '../../shared/ui/ErrorBanner';
+import { Link } from '../../shared/ui/Link';
 import { Skeleton } from '../../shared/ui/Skeleton';
 
 // web/client-profile (T067, story A3): notification preferences and sign out of all devices.
@@ -112,6 +113,11 @@ export function ProfileView() {
         >
           Sign out of all devices
         </button>
+        <p>
+          <Link href="/change-password" className="inline-flex min-h-[44px] items-center font-label text-label-lg text-primary hover:underline">
+            Change password
+          </Link>
+        </p>
       </section>
     </div>
   );

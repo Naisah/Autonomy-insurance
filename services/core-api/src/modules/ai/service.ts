@@ -36,7 +36,9 @@ export async function clear(clientUserId: string) {
 
 const isIdk = (s: string) => /\bi don'?t know\b/i.test(s);
 
-export async function ask(provider: AiProvider, clientUserId: string, body: string, now = new Date()) {
+/** onProviderError hears why the provider failed (never the message text), so a bad key or a
+ * provider outage shows in the server log instead of only as FAQ answers. */
+export async function ask(provider: AiProvider, clientUserId: string, body: string, now = new Date(), onProviderError?: (reason: string) => void) {
   const p = await prisma();
   const conv = await conversationOf(p, clientUserId);
   const recent = await p.aiMessage.count({
@@ -54,8 +56,9 @@ export async function ask(provider: AiProvider, clientUserId: string, body: stri
   const guarded = guardQuestion(body);
   try {
     text = guarded ?? (await provider.reply(history, passages));
-  } catch {
+  } catch (e) {
     // Provider down or rate-limited: answer from the knowledge base so the demo never breaks.
+    onProviderError?.(e instanceof Error ? e.message : 'unknown error');
     source = 'fallback';
     text = passages[0]?.body ?? NO_MATCH;
   }

@@ -13,7 +13,7 @@ const SCREENS: Array<[RegExp, string]> = [
 ];
 
 const PERSONAL =
-  /\b(what('?s| is| are)|is|are|when('?s| is)|who('?s| is| are)|how much( is)?|show( me)?|tell me|check)\s+(my|our)\s+(\w+\s+)?(policy|policies|claims?|premiums?|payments?|due dates?|beneficiar(y|ies)|coverage|estimates?|level|points|steps|rewards|schedule)\b|\bmy (policy|claim) (number|status)\b/i;
+  /\b(what('?s| is| are)|is|are|when('?s| is)|who('?s| is| are)|how much( is)?|show( me)?|tell me|check)\s+(my|our)\s+(\w+\s+)?(policy|policies|claims?|premiums?|payments?|due dates?|beneficiar(y|ies)|coverage|estimates?|level|points|steps|rewards|schedule)\b|\bmy (policy|claim) (number|status)\b|\b(did|has|have|was|were)\s+my\s+(\w+\s+)?(payments?|premiums?|claims?|estimates?)\b/i;
 const SOMEONE_ELSE = /\b(\w+)'s (policy|policies|claims?|premiums?|account|details|beneficiar(y|ies)|password)\b/i;
 const ADVICE =
   /\b(invest(ing|ment)?|stocks?|crypto|bitcoin|mutual funds?|loans?|tax(es)?|lawyer|sue|lawsuit|legal advice|financial advice|should i (buy|get|take|cancel|switch|choose|invest))\b/i;

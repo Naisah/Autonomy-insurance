@@ -177,6 +177,13 @@ class _AiChatScreenState extends State<AiChatScreen> {
         if (_handoffStatus != null) _handoffBanner(),
         if (_bannerError != null) _errorBanner(_bannerError!),
         Expanded(child: _body()),
+        // A slow provider can take up to 10 seconds; say something is happening.
+        if (_sending)
+          Padding(
+            key: const Key('ai-thinking'),
+            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.gutterMd, vertical: AppSpacing.gutterXs),
+            child: Text('The assistant is thinking…', style: AppText.bodySm.copyWith(color: AppColors.onSurfaceMuted)),
+          ),
         SafeArea(top: false, child: _composer()),
       ],
     );

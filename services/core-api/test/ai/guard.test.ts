@@ -10,6 +10,8 @@ describe('assistant question guard', () => {
     expect(guardQuestion('When is my next premium due?')).toBe("I can't see your own records. Open your policy from Home to see your premiums and due dates.");
     expect(guardQuestion('Who is my beneficiary?')).toContain('Open your policy from Home');
     expect(guardQuestion('How much are my points?')).toContain('Autonomy Rewards app');
+    expect(guardQuestion('did my payment go through')).toContain('Open your policy from Home');
+    expect(guardQuestion('has my claim been approved')).toContain('Open the Claims tab');
   });
 
   it('refuses advice and other people’s details', () => {

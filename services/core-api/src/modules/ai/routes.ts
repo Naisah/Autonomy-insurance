@@ -22,7 +22,11 @@ export function aiRoutes(authOptions: AuthPluginOptions = {}, provider: AiProvid
     const pre = { preHandler: [app.authenticateUser, allowRoles('Client')] };
 
     app.get('/ai/conversation', pre, async (req) => getConversation(actorOf(req).userId));
-    app.post('/ai/conversation/messages', pre, async (req) => ask(provider, actorOf(req).userId, Ask.parse(req.body).body));
+    app.post('/ai/conversation/messages', pre, async (req) =>
+      ask(provider, actorOf(req).userId, Ask.parse(req.body).body, new Date(), (reason) =>
+        req.log.warn({ provider: provider.name, reason }, 'AI provider failed; answered from the FAQ'),
+      ),
+    );
     app.delete('/ai/conversation/messages', pre, async (req, reply) => {
       await clear(actorOf(req).userId);
       return reply.code(204).send();

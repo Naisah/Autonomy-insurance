@@ -37,10 +37,45 @@ const words = (s: string) => s.toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').split(
 const QUESTION_WORDS = new Set(['what is', 'what', 'why', 'when', 'how', 'who', 'where', 'help', 'can', 'does']);
 
 // Title words that every title shares ("What can the assistant help with?" matched "what" and "the").
-const COMMON = new Set(['the', 'and', 'for', 'with', 'you', 'your', 'are', 'can', 'does', 'this', 'that', 'from', 'about']);
+const COMMON = new Set(['the', 'and', 'for', 'with', 'you', 'your', 'are', 'can', 'does', 'this', 'that', 'from', 'about', 'happens', 'after', 'mean', 'see']);
+
+/**
+ * True when a and b differ by one letter added, dropped, changed or two letters swapped, after the
+ * first letter ("mount" is not "amount").
+ */
+function oneEdit(a: string, b: string): boolean {
+  if (a === b || a[0] !== b[0] || Math.abs(a.length - b.length) > 1) return false;
+  let i = 0;
+  while (i < a.length && i < b.length && a[i] === b[i]) i++;
+  const swap = a[i] === b[i + 1] && a[i + 1] === b[i] && a.slice(i + 2) === b.slice(i + 2);
+  return swap || a.slice(i + 1) === b.slice(i + 1) || a.slice(i) === b.slice(i + 1) || a.slice(i + 1) === b.slice(i);
+}
+
+/**
+ * Fixes one-letter typos against the words the FAQ files use ("clam status" matched Rewards,
+ * "beneficary" and "pasword" matched nothing). Only words of 4 letters or more that the files do
+ * not use, and only when exactly one file word is one letter away. A 4-letter word is only given a
+ * dropped letter back ("clam" to "claim"): changing a letter turned "game" into "name" and
+ * "lost" into "cost".
+ */
+function correct(question: string, kb: Passage[]): string {
+  const vocab = new Set<string>();
+  for (const p of kb) for (const w of [...p.keywords.flatMap((k) => k.split(' ')), ...words(p.title)]) if (w.length >= 4) vocab.add(w);
+  return question
+    .toLowerCase()
+    .replace(/[^a-z0-9 ]+/g, ' ')
+    .split(/\s+/)
+    .map((w) => {
+      if (w.length < 4 || vocab.has(w)) return w;
+      const near = [...vocab].filter((v) => oneEdit(w, v) && (w.length > 4 || v.length === w.length + 1));
+      return near.length === 1 ? near[0]! : w;
+    })
+    .join(' ');
+}
 
 /** The best matching passages, best first; empty when nothing matches. */
-export function retrieve(question: string, kb: Passage[] = loadKnowledge(), limit = 3): Passage[] {
+export function retrieve(asked: string, kb: Passage[] = loadKnowledge(), limit = 3): Passage[] {
+  const question = correct(asked, kb);
   const q = ` ${question.toLowerCase().replace(/[^a-z0-9 ]+/g, ' ')} `;
   const qw = new Set(words(question));
   const scored = kb.map((p) => {
