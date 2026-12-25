@@ -118,9 +118,12 @@ class _FakeFiles implements FileSource {
 class _FakePrefsApi implements PreferencesApi {
   int saved = 0;
   bool down = false;
+  bool loadDown = false;
   @override
-  Future<({bool chatMessages, bool estimateUpdates, bool claimUpdates})> get() async =>
-      (chatMessages: true, estimateUpdates: true, claimUpdates: true);
+  Future<({bool chatMessages, bool estimateUpdates, bool claimUpdates})> get() async {
+    if (loadDown) throw Exception('offline');
+    return (chatMessages: false, estimateUpdates: true, claimUpdates: true);
+  }
   @override
   Future<void> save({required bool chatMessages, required bool estimateUpdates, required bool claimUpdates}) async {
     if (down) throw Exception('offline');
@@ -214,6 +217,23 @@ void main() {
     await tester.tap(find.text('Save preferences'));
     await tester.pumpAndSettle();
     expect(find.text("Couldn't save your preferences. Try again."), findsOneWidget);
+  });
+
+  testWidgets('profile: shows the name; a failed load offers Try again instead of default switches', (tester) async {
+    final prefs = _FakePrefsApi()..loadDown = true;
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: ProfileScreen(api: prefs, name: 'Elena Rostova'))));
+    await tester.pumpAndSettle();
+    expect(find.text('Elena Rostova'), findsOneWidget);
+    expect(find.text("Couldn't load your notification preferences."), findsOneWidget);
+    expect(find.text('Save preferences'), findsNothing);
+    expect(find.text('Chat messages'), findsNothing);
+
+    prefs.loadDown = false;
+    await tester.tap(find.byKey(const Key('prefs-retry')));
+    await tester.pumpAndSettle();
+    final chat = tester.widget<SwitchListTile>(find.widgetWithText(SwitchListTile, 'Chat messages'));
+    expect(chat.value, isFalse);
+    expect(find.text('Save preferences'), findsOneWidget);
   });
 
   testWidgets('file a claim: pick the policy, a bad amount and no description are named', (tester) async {

@@ -49,12 +49,15 @@ class ProfileScreen extends StatefulWidget {
   const ProfileScreen({
     super.key,
     required this.api,
+    this.name,
     this.biometricEnabled = false,
     this.onBiometricChanged,
     this.onOpenRewards,
   });
 
   final PreferencesApi api;
+  /// The signed-in person's name, shown at the top (spec 02 section 5: name, notifications, security).
+  final String? name;
   final bool biometricEnabled;
   /// Returns false when the phone cannot use biometrics, and the switch goes back off.
   final FutureOr<bool?> Function(bool)? onBiometricChanged;
@@ -70,11 +73,22 @@ class _ProfileScreenState extends State<ProfileScreen> {
   bool _claim = true;
   late bool _biometric = widget.biometricEnabled;
   bool _loading = true;
+  bool _loadFailed = false;
   String? _status;
 
   @override
   void initState() {
     super.initState();
+    _load();
+  }
+
+  // A failed load used to show every switch on, and Save then overwrote the saved choices
+  // with those defaults. Now it says so and offers Try again; the switches wait for real values.
+  void _load() {
+    setState(() {
+      _loading = true;
+      _loadFailed = false;
+    });
     widget.api.get().then((p) {
       if (!mounted) return;
       setState(() {
@@ -84,7 +98,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
         _loading = false;
       });
     }).catchError((_) {
-      if (mounted) setState(() => _loading = false);
+      if (mounted) {
+        setState(() {
+          _loading = false;
+          _loadFailed = true;
+        });
+      }
     });
   }
 
@@ -110,6 +129,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
     return ListView(
       padding: const EdgeInsets.all(AppSpacing.gutterMd),
       children: [
+        if (widget.name != null)
+          Padding(
+            // Lined up with the switch titles below (ListTile insets them 16).
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, AppSpacing.gutterSm),
+            child: Text(widget.name!, key: const Key('profile-name'), style: AppText.titleMd),
+          ),
         SwitchListTile(
           key: const Key('biometric-toggle'),
           title: const Text('Unlock with biometrics (device only)'),
@@ -126,15 +151,24 @@ class _ProfileScreenState extends State<ProfileScreen> {
           },
         ),
         const Divider(),
-        SwitchListTile(title: const Text('Chat messages'), value: _chat, onChanged: (v) => setState(() => _chat = v)),
-        SwitchListTile(title: const Text('Estimate updates'), value: _estimate, onChanged: (v) => setState(() => _estimate = v)),
-        SwitchListTile(title: const Text('Claim updates'), value: _claim, onChanged: (v) => setState(() => _claim = v)),
+        if (_loadFailed) ...[
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Text("Couldn't load your notification preferences.", style: AppText.bodyMd),
+          ),
+          const SizedBox(height: AppSpacing.gutterXs),
+          OutlinedButton(key: const Key('prefs-retry'), onPressed: _load, child: const Text('Try again')),
+        ] else ...[
+          SwitchListTile(title: const Text('Chat messages'), value: _chat, onChanged: (v) => setState(() => _chat = v)),
+          SwitchListTile(title: const Text('Estimate updates'), value: _estimate, onChanged: (v) => setState(() => _estimate = v)),
+          SwitchListTile(title: const Text('Claim updates'), value: _claim, onChanged: (v) => setState(() => _claim = v)),
+        ],
         if (_status != null)
           Padding(
             padding: const EdgeInsets.symmetric(vertical: AppSpacing.gutterXs),
             child: Text(_status!, style: AppText.bodySm.copyWith(color: AppColors.primary)),
           ),
-        FilledButton(onPressed: _saving ? null : _save, child: const Text('Save preferences')),
+        if (!_loadFailed) FilledButton(onPressed: _saving ? null : _save, child: const Text('Save preferences')),
         if (widget.onOpenRewards != null) ...[
           const SizedBox(height: AppSpacing.gutterMd),
           OutlinedButton(

@@ -84,6 +84,7 @@ class MobileRoutes {
     'client/Claims': (context, t) => ClaimsScreen(api: HttpClaimsApi(CoreApi(t.session))),
     'client/Profile': (context, t) => ProfileScreen(
           api: HttpPreferencesApi(CoreApi(t.session)),
+          name: t.session.user?.fullName,
           biometricEnabled: t.lock?.enabled ?? false,
           onBiometricChanged: t.lock?.setEnabled,
           // Opens the Rewards app, which starts SSO back through this app (spec 03 section 9.1).
@@ -105,6 +106,7 @@ class MobileRoutes {
   /// The agent's Profile, opened from the top bar: the client Profile without Rewards.
   static Widget agentProfile(BuildContext context, TabContext t) => ProfileScreen(
         api: HttpPreferencesApi(CoreApi(t.session)),
+        name: t.session.user?.fullName,
         biometricEnabled: t.lock?.enabled ?? false,
         onBiometricChanged: t.lock?.setEnabled,
       );
