@@ -284,6 +284,18 @@ void main() {
     expect(find.textContaining('Reach Silver (200 points)'), findsOneWidget);
   });
 
+  testWidgets('closing the period (demo) says which month closed and at what level', (tester) async {
+    final api = _FakeRewardsApi();
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: RewardsStatusScreen(api: api))));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('period-closed')), findsNothing);
+    await tester.tap(find.byKey(const Key('demo-close-period')));
+    await tester.pumpAndSettle();
+    expect(find.text('December 2026 closed at Bronze. Your policy and claims now use this level.'), findsOneWidget);
+    expect(monthName('2026-01'), 'January 2026');
+    expect(monthName('oops'), 'oops');
+  });
+
   group('SSO hand-off through the main app (spec 03 section 9.1)', () {
     testWidgets('sends a PKCE challenge to the main app and signs in with the returned code', (tester) async {
       final auth = _FakeAuthApi();
