@@ -63,6 +63,10 @@ class SocketChatTransport implements ChatTransport {
       baseUrl ?? AppConfig.coreApiBaseUrl,
       io.OptionBuilder()
           .setTransports(['websocket'])
+          // Each screen gets its own connection. The library shares one per address by default,
+          // so closing a chat closed the list's connection too, and its unread badges stopped
+          // updating until the app restarted (seen on the emulator).
+          .enableForceNew()
           .disableAutoConnect()
           .enableReconnection()
           .setAuthFn((cb) => cb({'token': session.accessToken ?? ''}))

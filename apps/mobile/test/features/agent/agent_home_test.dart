@@ -117,4 +117,19 @@ void main() {
     await tester.pumpAndSettle();
     expect(t.sent().single['body'], 'Yes, payout is scheduled');
   });
+
+  // Found on the emulator: a file sent without a caption left the row blank under the name.
+  test('the row preview names a file sent without a caption', () {
+    final file = ChatMessage(
+      id: 'm2',
+      conversationId: 'conv-1',
+      body: '',
+      createdAt: DateTime.utc(2026, 12, 25).toIso8601String(),
+      senderId: 'c1',
+      senderName: 'Elena Rostova',
+      attachment: const ChatAttachment(id: 'a1', fileName: 'bill.pdf', mimeType: 'application/pdf', sizeBytes: 21),
+    );
+    expect(previewOf(file), 'File: bill.pdf');
+    expect(previewOf(msg('m1', 'Is my claim approved?')), 'Is my claim approved?');
+  });
 }

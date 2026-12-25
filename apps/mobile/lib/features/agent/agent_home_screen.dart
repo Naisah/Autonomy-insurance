@@ -148,7 +148,7 @@ class _AgentHomeScreenState extends State<AgentHomeScreen> {
               title: Text(r.clientName, style: AppText.titleMd),
               subtitle: r.lastMessage == null
                   ? null
-                  : Text(r.lastMessage!.body, maxLines: 1, overflow: TextOverflow.ellipsis, style: AppText.bodySm),
+                  : Text(previewOf(r.lastMessage!), maxLines: 1, overflow: TextOverflow.ellipsis, style: AppText.bodySm),
               trailing: r.unreadCount > 0
                   ? Badge(label: Text('${r.unreadCount}'), backgroundColor: AppColors.primary, textColor: AppColors.onPrimary)
                   : null,
@@ -178,4 +178,12 @@ class _Stat extends StatelessWidget {
           Text(label, style: AppText.bodySm.copyWith(color: AppColors.onSurfaceMuted)),
         ]),
       );
+}
+
+/// The list's one-line preview. A file sent without a caption has an empty body, so the row
+/// showed nothing under the client's name.
+String previewOf(ChatMessage m) {
+  if (m.body.trim().isNotEmpty) return m.body;
+  final file = m.attachment;
+  return file == null ? '' : 'File: ${file.fileName}';
 }

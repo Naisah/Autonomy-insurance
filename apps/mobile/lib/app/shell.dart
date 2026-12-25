@@ -165,7 +165,15 @@ class _RoleTabsState extends State<RoleTabs> {
                 style: AppText.bodySm.copyWith(color: AppColors.onSecondaryContainer),
               ),
             ),
-          Expanded(child: MobileRoutes.tab(context, widget.user.role, tab.label, TabContext(session: widget.session, goTo: _goTo, lock: widget.lock))),
+          // Keyed by tab: the agent's Clients and Chats tabs are the same screen type, so without a
+          // key Chats reused the Clients screen as it was (its stats, its old list) instead of
+          // loading its own.
+          Expanded(
+            child: KeyedSubtree(
+              key: ValueKey(tab.label),
+              child: MobileRoutes.tab(context, widget.user.role, tab.label, TabContext(session: widget.session, goTo: _goTo, lock: widget.lock)),
+            ),
+          ),
         ],
       ),
       bottomNavigationBar: NavigationBar(
