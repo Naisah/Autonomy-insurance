@@ -211,6 +211,17 @@ void main() {
     expect(find.text('Claim CLM-1002 submitted.'), findsOneWidget);
   });
 
+  // BUG-2026-12-25-1: the date picker starts at the policy start and says so.
+  testWidgets('file a claim: the event date picker says when cover started', (tester) async {
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: ClaimsScreen(api: _FakeClaimsApi()))));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('file-claim-btn')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.textContaining('Event date:'));
+    await tester.pumpAndSettle();
+    expect(find.text('When did it happen? Covered from Jan 1, 2026'), findsOneWidget);
+  });
+
   testWidgets('file a claim: no policy explains why, and a refusal shows the reason', (tester) async {
     await tester.pumpWidget(MaterialApp(home: Scaffold(body: ClaimsScreen(api: _FakeClaimsApi(owned: const [])))));
     await tester.pumpAndSettle();

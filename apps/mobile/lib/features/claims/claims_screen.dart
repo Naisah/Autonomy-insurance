@@ -333,7 +333,7 @@ class _FileClaimDialogState extends State<_FileClaimDialog> {
       initialDate: initial.isBefore(first) ? first : initial,
       firstDate: first,
       lastDate: today,
-      helpText: 'When did it happen?',
+      helpText: first == start ? 'When did it happen? Covered from ${day(widget.policies.firstWhere((p) => p.id == _policyId).startDate)}' : 'When did it happen?',
     );
     if (picked != null) setState(() => _eventDate = picked);
   }
