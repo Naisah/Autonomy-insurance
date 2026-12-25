@@ -41,7 +41,13 @@ abstract interface class AuthApi {
 }
 
 class HttpAuthApi implements AuthApi {
-  HttpAuthApi(String baseUrl) : _dio = Dio(BaseOptions(baseUrl: baseUrl, validateStatus: (_) => true));
+  HttpAuthApi(String baseUrl)
+      : _dio = Dio(BaseOptions(
+          baseUrl: baseUrl,
+          validateStatus: (_) => true,
+          connectTimeout: const Duration(seconds: 10),
+          receiveTimeout: const Duration(seconds: 20),
+        ));
   final Dio _dio;
 
   @override

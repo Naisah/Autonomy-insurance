@@ -27,6 +27,15 @@ class AppShell extends StatelessWidget {
             return MobileRoutes.signIn(context, session);
           case SessionStatus.expired:
             return Scaffold(body: SessionExpiredView(onSignIn: session.signOut));
+          case SessionStatus.unreachable:
+            return Scaffold(
+              body: StateView(
+                title: "Can't reach Autonomy Insurance",
+                message: 'Check your connection, then try again.',
+                actionLabel: 'Try again',
+                onAction: session.restore,
+              ),
+            );
           case SessionStatus.signedIn:
             final user = session.user!;
             final tabs = roleTabs[user.role];

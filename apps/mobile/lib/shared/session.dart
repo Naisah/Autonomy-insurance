@@ -31,7 +31,8 @@ class SessionUser {
   final bool mustChangePassword;
 }
 
-enum SessionStatus { loading, signedOut, signedIn, expired }
+/// [unreachable]: tokens are stored but the server could not be reached at start-up.
+enum SessionStatus { loading, signedOut, signedIn, expired, unreachable }
 
 /// Auth calls the session needs. [HttpAuthGateway] talks to services/auth; tests use a fake.
 abstract interface class AuthGateway {
@@ -69,11 +70,16 @@ class SessionController extends ChangeNotifier {
     final stored = await storage.read();
     if (stored == null) return _set(SessionStatus.signedOut);
     _tokens = stored;
+    if (status != SessionStatus.loading) _set(SessionStatus.loading);
     try {
       user = await authorized((token) => gateway.me(token));
       _set(SessionStatus.signedIn);
     } on UnauthorizedException {
       // authorized() already moved to expired.
+    } catch (_) {
+      // Server down, wrong address or no network: the spinner stayed forever. Keep the tokens
+      // and let the user retry.
+      _set(SessionStatus.unreachable);
     }
   }
 
@@ -146,7 +152,13 @@ class SessionController extends ChangeNotifier {
 
 /// [AuthGateway] over HTTP with Dio.
 class HttpAuthGateway implements AuthGateway {
-  HttpAuthGateway(String authBaseUrl) : _dio = Dio(BaseOptions(baseUrl: authBaseUrl, validateStatus: (_) => true));
+  HttpAuthGateway(String authBaseUrl)
+      : _dio = Dio(BaseOptions(
+          baseUrl: authBaseUrl,
+          validateStatus: (_) => true,
+          connectTimeout: const Duration(seconds: 10),
+          receiveTimeout: const Duration(seconds: 20),
+        ));
   final Dio _dio;
 
   @override
