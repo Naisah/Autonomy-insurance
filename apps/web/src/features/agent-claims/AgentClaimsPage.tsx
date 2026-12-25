@@ -32,6 +32,8 @@ export function AgentClaimsView() {
     try {
       const res = (await api('get', '/agent/claims')) as { items: AgentClaimItem[] };
       setItems(res.items);
+      // Keep the open claim in step with the list, so a refused decision shows where it is now.
+      setSelected((cur) => (cur ? (res.items.find((i) => i.id === cur.id) ?? cur) : cur));
     } catch (e: unknown) {
       setError(e instanceof ApiError ? e.message : 'Something went wrong');
     }
@@ -59,6 +61,7 @@ export function AgentClaimsView() {
       await load();
     } catch (e: unknown) {
       setError(e instanceof ApiError ? e.message : 'Something went wrong');
+      await load();
     } finally {
       setBusy(false);
     }

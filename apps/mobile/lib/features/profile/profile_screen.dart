@@ -88,9 +88,20 @@ class _ProfileScreenState extends State<ProfileScreen> {
     });
   }
 
+  bool _saving = false;
+
+  // A failed save was an uncaught error: nothing on screen said the preferences were not kept.
   Future<void> _save() async {
-    await widget.api.save(chatMessages: _chat, estimateUpdates: _estimate, claimUpdates: _claim);
-    if (mounted) setState(() => _status = 'Preferences saved');
+    if (_saving) return;
+    setState(() => _saving = true);
+    try {
+      await widget.api.save(chatMessages: _chat, estimateUpdates: _estimate, claimUpdates: _claim);
+      if (mounted) setState(() => _status = 'Preferences saved');
+    } catch (_) {
+      if (mounted) setState(() => _status = "Couldn't save your preferences. Try again.");
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
   }
 
   @override
@@ -123,7 +134,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
             padding: const EdgeInsets.symmetric(vertical: AppSpacing.gutterXs),
             child: Text(_status!, style: AppText.bodySm.copyWith(color: AppColors.primary)),
           ),
-        FilledButton(onPressed: _save, child: const Text('Save preferences')),
+        FilledButton(onPressed: _saving ? null : _save, child: const Text('Save preferences')),
         if (widget.onOpenRewards != null) ...[
           const SizedBox(height: AppSpacing.gutterMd),
           OutlinedButton(

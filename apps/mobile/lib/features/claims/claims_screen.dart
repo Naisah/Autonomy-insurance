@@ -42,26 +42,59 @@ class _ClaimsScreenState extends State<ClaimsScreen> {
     setState(() => _failed = false);
     try {
       final rows = await widget.api.list();
-      if (mounted) setState(() => _items = rows);
+      if (!mounted) return;
+      setState(() {
+        _items = rows;
+        // Keep the open claim in step with the list (an agent may have decided it meanwhile).
+        final open = _selected;
+        if (open != null) _selected = rows.where((r) => r.id == open.id).firstOrNull ?? open;
+      });
     } catch (_) {
       if (mounted) setState(() => _failed = true);
     }
   }
 
+  // The reply was not guarded: a double tap sent it twice (the second was refused, as the claim had
+  // moved on), and any failure was an uncaught error the client never saw.
+  bool _replying = false;
+
   Future<void> _sendReply(String id) async {
     final text = _reply.text.trim();
-    if (text.isEmpty) return;
-    final updated = await widget.api.reply(id, text);
-    if (!mounted) return;
-    _reply.clear();
-    setState(() => _selected = updated);
+    if (text.isEmpty || _replying) return;
+    setState(() => _replying = true);
+    try {
+      final updated = await widget.api.reply(id, text);
+      if (!mounted) return;
+      _reply.clear();
+      setState(() => _selected = updated);
+    } on ClaimRefused catch (e) {
+      _say(e.message);
+    } catch (_) {
+      _say('Could not send your reply. Please try again.');
+    } finally {
+      if (mounted) setState(() => _replying = false);
+    }
     await _load();
   }
 
   void _say(String text) => ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text(text)));
 
+  // True from the tap until the form closes. A second tap while the policies load would otherwise
+  // open a second form under the first, which could file the same claim twice.
+  bool _opening = false;
+
   /// Opens the claim form for a new claim, or for [draft] to continue it.
   Future<void> _openFileClaim({ClaimSummary? draft}) async {
+    if (_opening) return;
+    _opening = true;
+    try {
+      await _openFileClaimOnce(draft: draft);
+    } finally {
+      _opening = false;
+    }
+  }
+
+  Future<void> _openFileClaimOnce({ClaimSummary? draft}) async {
     List<ClaimPolicy> policies;
     try {
       policies = await widget.api.policies();
@@ -207,7 +240,7 @@ class _ClaimsScreenState extends State<ClaimsScreen> {
                         const SizedBox(width: AppSpacing.gutterSm),
                         FilledButton(
                           key: const Key('claim-reply-send'),
-                          onPressed: () => _sendReply(_selected!.id),
+                          onPressed: _replying ? null : () => _sendReply(_selected!.id),
                           child: const Text('Send'),
                         ),
                       ],

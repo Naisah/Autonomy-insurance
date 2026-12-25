@@ -71,6 +71,22 @@ class ClaimSummary {
 typedef ClaimPolicy = ({String id, String policyNumber, String status, String startDate});
 
 /// A refused claim, with the server's message when it gave one.
+/// A 400, 409 or 422 becomes [ClaimRefused] with the server's words. Shared by the client and agent
+/// claim screens.
+Future<T> claimRefusals<T>(Future<T> Function() call) async {
+  try {
+    return await call();
+  } on DioException catch (e) {
+    final status = e.response?.statusCode;
+    if (status == 400 || status == 409 || status == 422) {
+      final err = (e.response?.data is Map) ? (e.response!.data as Map)['error'] : null;
+      final msg = err is Map ? err['message'] : null;
+      throw ClaimRefused(msg is String && msg != 'Invalid request' ? msg : 'Check the claim details and try again.');
+    }
+    rethrow;
+  }
+}
+
 class ClaimRefused implements Exception {
   const ClaimRefused(this.message);
   final String message;
@@ -114,20 +130,7 @@ class HttpClaimsApi implements ClaimsApi {
         ];
       });
 
-  /// A 400, 409 or 422 becomes [ClaimRefused] with the server's words.
-  Future<T> _refusals<T>(Future<T> Function() call) async {
-    try {
-      return await call();
-    } on DioException catch (e) {
-      final status = e.response?.statusCode;
-      if (status == 400 || status == 409 || status == 422) {
-        final err = (e.response?.data is Map) ? (e.response!.data as Map)['error'] : null;
-        final msg = err is Map ? err['message'] : null;
-        throw ClaimRefused(msg is String && msg != 'Invalid request' ? msg : 'Check the claim details and try again.');
-      }
-      rethrow;
-    }
-  }
+  Future<T> _refusals<T>(Future<T> Function() call) => claimRefusals(call);
 
   @override
   Future<ClaimSummary> saveDraft({
@@ -166,8 +169,8 @@ class HttpClaimsApi implements ClaimsApi {
       }));
 
   @override
-  Future<ClaimSummary> reply(String id, String note) => core.run((dio, o) async {
+  Future<ClaimSummary> reply(String id, String note) => core.run((dio, o) => _refusals(() async {
         final res = await dio.post<Map<String, Object?>>('/claims/$id/reply', data: {'note': note}, options: o);
         return ClaimSummary.fromJson(res.data!);
-      });
+      }));
 }

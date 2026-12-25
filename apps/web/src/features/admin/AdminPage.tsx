@@ -94,7 +94,10 @@ export function AdminView() {
     }
   };
 
+  const [closing, setClosing] = useState(false);
   const closePeriod = async () => {
+    if (closing) return;
+    setClosing(true);
     setError(null);
     setNotice(null);
     try {
@@ -102,6 +105,8 @@ export function AdminView() {
       setNotice('Demo period closed and queued for delivery');
     } catch (err: unknown) {
       setError(err instanceof ApiError ? err.message : 'Something went wrong');
+    } finally {
+      setClosing(false);
     }
   };
 
@@ -170,7 +175,7 @@ export function AdminView() {
           >
             Save settings
           </button>
-          <button type="button" onClick={() => void closePeriod()} className="min-h-[44px] rounded-full border border-outline px-gutter-lg font-label text-label-lg">
+          <button type="button" onClick={() => void closePeriod()} disabled={closing} className="min-h-[44px] rounded-full border border-outline px-gutter-lg font-label text-label-lg">
             Close period now (Demo)
           </button>
         </div>

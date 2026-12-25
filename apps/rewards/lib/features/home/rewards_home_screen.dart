@@ -114,12 +114,16 @@ class _RewardsHomeScreenState extends State<RewardsHomeScreen> {
     try {
       final shown = _today?.day;
       final updated = await widget.api.recordSteps(steps, source: source, day: shown != null && RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(shown) ? shown : null);
-      final sum = await widget.api.summary();
       if (!mounted) return;
-      setState(() {
-        _today = updated;
-        _summary = sum;
-      });
+      setState(() => _today = updated);
+      // The steps are saved at this point. A summary that fails to load must not say they were not
+      // (it did: "Could not save steps."); the old month total stays until the next refresh.
+      try {
+        final sum = await widget.api.summary();
+        if (mounted) setState(() => _summary = sum);
+      } catch (_) {
+        if (mounted) setState(() => _error = 'Steps saved. Pull down to refresh your month total.');
+      }
       await _loadWeek();
     } on LockedDayException catch (e) {
       if (!mounted) return;

@@ -94,6 +94,7 @@ class _FakeRewardsApi implements RewardsApi {
     rewardNote: 'Bronze level has no due-date extension or payout delay. Reach Silver (200 points) for 7 extra days.',
   );
   bool lockDay = false;
+  bool summaryFails = false;
 
   @override
   Future<StepDay> today() async => currentToday;
@@ -136,7 +137,10 @@ class _FakeRewardsApi implements RewardsApi {
   }
 
   @override
-  Future<RewardSummary> summary() async => currentSummary;
+  Future<RewardSummary> summary() async {
+    if (summaryFails) throw Exception('offline');
+    return currentSummary;
+  }
 
   @override
   Future<RewardEffect> effect() async => currentEffect;
@@ -196,6 +200,16 @@ void main() {
     await tester.tap(find.byKey(const Key('record-steps')));
     await tester.pumpAndSettle();
     expect(find.text('This day is locked after midnight.'), findsOneWidget);
+
+    // Saved, but the month total could not load: it says the steps were saved.
+    api.lockDay = false;
+    api.summaryFails = true;
+    await tester.enterText(find.byKey(const Key('steps-input')), '9000');
+    await tester.tap(find.byKey(const Key('record-steps')));
+    await tester.pumpAndSettle();
+    expect(find.text('9000 steps'), findsOneWidget);
+    expect(find.text('Steps saved. Pull down to refresh your month total.'), findsOneWidget);
+    expect(find.text('Could not save steps.'), findsNothing);
   });
 
   // Found on the emulator: an empty Save did nothing, and 99,999,999 steps showed only
