@@ -27,5 +27,5 @@ Ran a scripted sweep over every navigation page for the four roles, at 1280 px a
 Added Flutter accessibility guideline tests: `apps/mobile/test/a11y_guidelines_test.dart` (sign-in, register, client Home, Estimate) and a test in `apps/rewards/test/rewards_test.dart` (sign-in, Home, Status). Each screen is checked for 48 dp Android tap targets, labelled tap targets and text contrast, at normal and 130% system text.
 - Found: three rows overflowed with large text (main app register "Already have an account? Sign in", Rewards "or use email and password", Rewards Status level next to the sync chip).
 - Fixed: each now wraps or shrinks instead. Tap targets, labels and contrast passed on every screen checked.
-- Not covered by the tests: chat, claims, policy and agent screens (checked by hand on the emulator in this pass, no issues seen).
+- Not covered by the tests: chat, claims, policy, profile and agent screens. Policy and Profile were looked at by hand on the emulator in this pass with no issues; chat, claims and agent screens were not rechecked for accessibility.
 
