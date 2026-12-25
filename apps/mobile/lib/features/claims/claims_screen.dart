@@ -200,6 +200,7 @@ class _ClaimsScreenState extends State<ClaimsScreen> {
                           child: TextField(
                             key: const Key('claim-reply-input'),
                             controller: _reply,
+                            maxLength: 1000,
                             decoration: const InputDecoration(labelText: 'Reply', border: OutlineInputBorder()),
                           ),
                         ),

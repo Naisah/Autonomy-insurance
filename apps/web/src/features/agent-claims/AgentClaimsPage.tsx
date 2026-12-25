@@ -137,6 +137,7 @@ export function AgentClaimsView() {
               Decision note (required for Request info / Reject)
               <input
                 aria-label="Decision note"
+                maxLength={1000}
                 value={note}
                 onChange={(e) => setNote(e.target.value)}
                 className="mt-gutter-xs w-full rounded-sm border border-outline bg-surface px-gutter-sm py-gutter-xs"

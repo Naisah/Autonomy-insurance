@@ -7,7 +7,8 @@ import { closePeriodAll, closePeriodForUser, generateSampleSteps, getEffectForCl
 // Rewards routes (T051, T052, T053; stories G2, G3, G4, G5).
 
 const StepsBody = z.object({
-  steps: z.number().int().min(0).max(200_000),
+  // Contract and spec 04: 0 to 100,000. daily_steps_steps_range_check rejects more, which was a 500.
+  steps: z.number().int().min(0).max(100_000),
   source: z.enum(['Sensor', 'Sample']),
 });
 

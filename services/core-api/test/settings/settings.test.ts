@@ -102,4 +102,14 @@ describe.skipIf(!up)('assignment setting (Postgres)', () => {
     const put = await app.inject({ method: 'PUT', url: '/settings/estimate-rate', headers: bearer(people.admin), payload: { ...rate, ageFreeUntil: 70 } });
     expect(put.statusCode).toBe(400);
   });
+
+  // Contract RewardTier and claims_payout_delay_check: 0 to 60 days. The route allowed 90, and a saved
+  // 90 then made every approval for that level fail with a 500.
+  it('rejects reward tier days over 60', async () => {
+    const rules = (await app.inject({ method: 'GET', url: '/settings/reward-rules', headers: bearer(people.admin) })).json();
+    const body = { dailyPoints: rules.dailyPoints, tiers: rules.tiers, applyEffects: rules.applyEffects };
+    const withDelay = (days: number) => ({ ...body, tiers: body.tiers.map((t: { status: string }) => (t.status === 'Gold' ? { ...t, payoutDelayDays: days } : t)) });
+    expect((await app.inject({ method: 'PUT', url: '/settings/reward-rules', headers: bearer(people.admin), payload: withDelay(61) })).statusCode).toBe(400);
+    expect((await app.inject({ method: 'PUT', url: '/settings/reward-rules', headers: bearer(people.admin), payload: withDelay(60) })).statusCode).toBe(200);
+  });
 });
