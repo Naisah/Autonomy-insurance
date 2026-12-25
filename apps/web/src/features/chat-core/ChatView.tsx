@@ -33,14 +33,20 @@ export interface ChatViewProps extends ChatOptions {
   title?: string;
   /** Shows the Attach button (client and assigned agent only, story B5). */
   attachments?: boolean;
+  /** Called once when the person loses access to this chat. */
+  onRevoked?: () => void;
 }
 
-export function ChatView({ conversationId, me, disabledReason, title, attachments }: ChatViewProps) {
+export function ChatView({ conversationId, me, disabledReason, title, attachments, onRevoked }: ChatViewProps) {
   const chat = useChat({ conversationId, me });
   const [draft, setDraft] = useState('');
   const listRef = useRef<HTMLUListElement>(null);
   const stick = useRef(true);
   const blocked = disabledReason ?? (chat.revoked ? 'This conversation is no longer available to you' : null);
+
+  useEffect(() => {
+    if (chat.revoked) onRevoked?.();
+  }, [chat.revoked]);
 
   // Keep the newest message in view unless the user scrolled up to read history.
   useEffect(() => {
@@ -93,7 +99,7 @@ export function ChatView({ conversationId, me, disabledReason, title, attachment
           </li>
         )}
         {chat.loading && <Skeleton lines={4} />}
-        {!chat.loading && chat.items.length === 0 && <li className="text-center font-body text-body-sm text-on-surface-muted">No messages yet. Say hello.</li>}
+        {!chat.loading && !chat.revoked && chat.items.length === 0 && <li className="text-center font-body text-body-sm text-on-surface-muted">No messages yet. Say hello.</li>}
         {chat.items.map((m) => (
           <Bubble key={m.clientMessageId ? `${m.sender?.id}:${m.clientMessageId}` : m.id} m={m} mine={m.sender?.id === me.id} />
         ))}

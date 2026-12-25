@@ -146,8 +146,14 @@ describe.skipIf(!reachable)('POST /internal/directory-events (Postgres)', () => 
     await prisma.$executeRawUnsafe('TRUNCATE TABLE "conversations" CASCADE');
     const conv = await prisma.conversation.create({ data: { clientUserId: ids.client } });
     await post([ev('user.updated', ids.client, 2, { reportsTo: ids.agent, fullName: 'Ana R.' })]); // same agent: no line
+    const { chatEvents } = await import('../../src/modules/chat/events.js');
+    const live: string[] = [];
+    const listen = (m: { message: { body: string } }) => live.push(m.message.body);
+    chatEvents.on('message', listen);
     await post([ev('user.reassigned', ids.client, 3, { reportsTo: other })]);
     await post([ev('user.reassigned', ids.client, 3, { reportsTo: other })]); // redelivery: ignored
+    chatEvents.off('message', listen);
+    expect(live).toEqual(['Jun Navarro is now your agent.']); // shown in open chats at once
     const lines = await prisma.message.findMany({ where: { conversationId: conv.id } });
     expect(lines.map((m) => [m.kind, m.body])).toEqual([['System', 'Jun Navarro is now your agent.']]);
   });

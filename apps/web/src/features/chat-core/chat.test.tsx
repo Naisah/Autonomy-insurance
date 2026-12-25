@@ -220,6 +220,18 @@ describe('chat view', () => {
     act(() => sock.fire('access_revoked', { conversationId: 'c1' }));
     expect(await screen.findByText('This conversation is no longer available to you')).toBeInTheDocument();
   });
+
+  it('a chat that is gone (404) says so once, without "Not found" or "Say hello", and tells the page', async () => {
+    vi.mocked(fetch).mockImplementation(async () =>
+      new Response(JSON.stringify({ error: { code: 'NOT_FOUND', message: 'Not found' } }), { status: 404, headers: { 'content-type': 'application/json' } }),
+    );
+    const onRevoked = vi.fn();
+    render(<ChatView conversationId="c1" me={me} onRevoked={onRevoked} />);
+    expect(await screen.findByText('This conversation is no longer available to you')).toBeInTheDocument();
+    expect(screen.queryByText('Not found')).toBeNull();
+    expect(screen.queryByText('No messages yet. Say hello.')).toBeNull();
+    expect(onRevoked).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe('merge', () => {

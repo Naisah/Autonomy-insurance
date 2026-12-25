@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import type { components } from '../../../../../packages/contracts/generated/ts/api';
 import { api, ApiError } from '../../shared/api/client';
 import { useSession } from '../../shared/session/SessionContext';
@@ -76,6 +76,10 @@ export default function AgentChatsPage() {
   const [filter, setFilter] = useState<'all' | 'unread' | 'escalated'>('all');
   const [selected, setSelected] = useState<string | null>(null);
   const [escalating, setEscalating] = useState(false);
+  const toast = useToast();
+  const lostIds = useRef(new Set<string>());
+  const convsRef = useRef(convs);
+  convsRef.current = convs;
 
   const load = useCallback(async () => {
     setError(null);
@@ -85,6 +89,20 @@ export default function AgentChatsPage() {
       setError(e instanceof ApiError ? e.message : 'Something went wrong');
     }
   }, []);
+
+  // A chat this agent lost (the client moved to another agent): close it, say why and reload the
+  // list. Before, the client stayed listed and opening them showed "Not found" over "Say hello".
+  const lost = useCallback(
+    (id: string) => {
+      if (lostIds.current.has(id)) return;
+      lostIds.current.add(id);
+      const name = convsRef.current?.find((c) => c.id === id)?.client.fullName ?? 'This client';
+      setSelected((s) => (s === id ? null : s));
+      toast(`${name} is no longer assigned to you, so their chat was closed.`, 'info');
+      void load();
+    },
+    [load, toast],
+  );
 
   useEffect(() => {
     void load();
@@ -97,14 +115,17 @@ export default function AgentChatsPage() {
       setConvs((cur) => cur?.map((c) => (c.id === e.conversationId ? { ...c, unreadCount: e.conversationId === selected ? 0 : e.unreadCount } : c)) ?? cur);
     const onNew = (m: NonNullable<Conversation['lastMessage']>) =>
       setConvs((cur) => cur?.map((c) => (c.id === m.conversationId ? { ...c, lastMessage: m } : c)) ?? cur);
+    const onRevoked = (e: { conversationId: string }) => lost(e.conversationId);
     s.on('conversation:unread', onUnread);
     s.on('message:new', onNew);
+    s.on('access_revoked', onRevoked);
     return () => {
       s.off('conversation:unread', onUnread);
       s.off('message:new', onNew);
+      s.off('access_revoked', onRevoked);
       releaseSocket();
     };
-  }, [selected]);
+  }, [selected, lost]);
 
   const shown = useMemo(
     () =>
@@ -207,7 +228,7 @@ export default function AgentChatsPage() {
                   />
                 )}
                 <div className="min-h-0 flex-1">
-                  <ChatView key={current.id} conversationId={current.id} me={me} title={current.client.fullName} attachments />
+                  <ChatView key={current.id} conversationId={current.id} me={me} title={current.client.fullName} attachments onRevoked={() => lost(current.id)} />
                 </div>
               </>
             ) : (

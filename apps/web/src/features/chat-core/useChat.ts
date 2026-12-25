@@ -61,7 +61,13 @@ export function useChat({ conversationId, me }: ChatOptions) {
         setItems((cur) => merge(cur, p.items));
         setHasMore(p.hasMore);
       })
-      .catch((e: unknown) => !cancelled && setError(e instanceof ApiError ? e.message : 'Something went wrong'))
+      .catch((e: unknown) => {
+        if (cancelled) return;
+        // 404: the chat is not this person's any more (the client moved to another agent, or an
+        // escalation closed). Say that, not "Not found" over an empty chat.
+        if (e instanceof ApiError && e.status === 404) setRevoked(true);
+        else setError(e instanceof ApiError ? e.message : 'Something went wrong');
+      })
       .finally(() => !cancelled && setLoading(false));
     return () => {
       cancelled = true;

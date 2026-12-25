@@ -65,7 +65,9 @@ export async function rehomeOpenEscalations(tx: Tx, clientId: string): Promise<v
   });
 }
 
-async function applyOne(tx: Tx, e: DirectoryEventIn, now: Date): Promise<ApplyResult> {
+type NewAgentLine = NonNullable<Awaited<ReturnType<typeof noteNewAgent>>>;
+
+async function applyOne(tx: Tx, e: DirectoryEventIn, now: Date, lines: NewAgentLine[] = []): Promise<ApplyResult> {
   // Row lock (or, for a new user, a per-user advisory lock) so two deliveries of the same
   // user's events cannot both pass the version check.
   await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${e.userId}, 31))`;
@@ -119,7 +121,10 @@ async function applyOne(tx: Tx, e: DirectoryEventIn, now: Date): Promise<ApplyRe
     // A client given a different agent (from the queue or moved): say so in their chat. A move
     // through POST /clients/:id/reassign already changed the copy and wrote the line, so the
     // event that follows finds no change here.
-    if (role === 'Client' && fields.reportsTo && fields.reportsTo !== cur?.reportsTo) await noteNewAgent(tx, e.userId, fields.reportsTo);
+    if (role === 'Client' && fields.reportsTo && fields.reportsTo !== cur?.reportsTo) {
+      const line = await noteNewAgent(tx, e.userId, fields.reportsTo);
+      if (line) lines.push(line);
+    }
   }
 
   // Spec 03 section 5.1: a waiting client notifies the Admin and every Manager (in-app only).
@@ -146,7 +151,15 @@ function prismaStore(p: PrismaClient): DirectoryStore {
   return {
     async apply(events, now) {
       const out: ApplyResult[] = [];
-      for (const e of events) out.push(await p.$transaction((tx) => applyOne(tx, e, now)));
+      const lines: NewAgentLine[] = [];
+      for (const e of events) out.push(await p.$transaction((tx) => applyOne(tx, e, now, lines)));
+      // Saved: show each new-agent line in chats that are open now. Auth usually delivers its
+      // event before POST /clients/:id/reassign updates its copy, so this is the line's usual path.
+      if (lines.length > 0) {
+        const [{ chatEvents }, { messageDtos }] = await Promise.all([import('../chat/events.js'), import('../chat/service.js')]);
+        const dtos = await messageDtos(lines);
+        lines.forEach((l, i) => chatEvents.emit('message', { conversationId: l.conversationId, message: dtos[i]!, senderUserId: null }));
+      }
       return out;
     },
   };
