@@ -5,6 +5,7 @@ import { AppError } from '../../shared/errors.js';
 import { verifyAccessToken } from '../jwks/keys.js';
 import { publicUser } from '../login/session.js';
 import { getSessionStore } from '../session/store.js';
+import { deliverDirectoryNow } from '../directory/routes.js';
 
 // PUT /me/availability (T027, stories A4 and F1). An agent sets only their own availability:
 // the target is always the token's user, never an id from the request. Away keeps existing
@@ -13,6 +14,13 @@ import { getSessionStore } from '../session/store.js';
 const Body = z.object({ availability: z.enum(['Available', 'Away']) }).strict();
 
 const routes: FastifyPluginAsync = async (app) => {
+  // A change here (new account, client limit, availability) reaches core-api's copy before the
+  // reply, so the screen that reloads right after shows it. With the 1 s poll, the manager's
+  // reports showed the old limit after Save.
+  app.addHook('onSend', async (req, reply, payload) => {
+    if (req.method !== 'GET' && reply.statusCode < 300) await deliverDirectoryNow();
+    return payload;
+  });
   app.put('/me/availability', async (req) => {
     const m = /^Bearer (.+)$/.exec(req.headers.authorization ?? '');
     const claims = m ? verifyAccessToken(m[1]!) : null;

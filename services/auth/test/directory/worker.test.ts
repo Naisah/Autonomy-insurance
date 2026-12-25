@@ -57,6 +57,27 @@ function receiver() {
 }
 
 describe('directory delivery worker', () => {
+  // Guards "Your session expired" right after sign-up: the new client reached core-api up to a
+  // second later, at the next poll, and the first screen's request in that second was refused.
+  it('deliverNow sends waiting events at once, one pass at a time, and gives up after the timeout', async () => {
+    const box = memoryOutbox([event('u1', 1, 'user.created')]);
+    const sends: number[] = [];
+    let slow = false;
+    const worker = new DirectoryWorker(box, async (batch) => {
+      sends.push(batch.length);
+      if (slow) await new Promise((r) => setTimeout(r, 500));
+    });
+    await Promise.all([worker.deliverNow(1000), worker.deliverNow(1000)]);
+    expect(sends).toEqual([1]); // the second pass found nothing left: never sent twice
+    expect(box.rows[0]!.deliveredAt).not.toBeNull();
+
+    slow = true;
+    box.rows.push({ id: 'e9', event: event('u2', 1, 'user.created'), deliveredAt: null });
+    const started = Date.now();
+    await worker.deliverNow(50);
+    expect(Date.now() - started).toBeLessThan(400);
+  });
+
   it('delivers events in the order they were written and marks them delivered', async () => {
     const events = [event('a', 1, 'user.created'), event('b', 1, 'user.created'), event('a', 2), event('b', 2), event('a', 3)];
     const outbox = memoryOutbox(events);

@@ -4,6 +4,7 @@ import { AppError, errorBody } from '../../shared/errors.js';
 import { PASSWORD_HINT, hashPassword, isStrongPassword } from '../login/password.js';
 import { authResult, newSessionTokens } from '../login/session.js';
 import { getStore } from '../login/store.js';
+import { deliverDirectoryNow } from '../directory/routes.js';
 import { assignAgent } from './assignment.js';
 
 const Body = z.object({
@@ -38,6 +39,8 @@ const routes: FastifyPluginAsync = async (app) => {
       session,
     );
     if (!created) throw new AppError('CONFLICT', 'An account with this email already exists', { email: 'Already registered' });
+    // core-api must know the new client before the app's first request, or it is refused.
+    await deliverDirectoryNow();
     return reply.status(201).send(authResult(reply, client, created.user, created.sid, refresh.token));
   });
 };

@@ -15,6 +15,9 @@ h1[tabindex='-1']:focus {
 
 body {
   @apply bg-surface font-body text-on-surface;
+  /* A long word with no spaces (a 90-letter name, a pasted link) widened the page past the screen
+     at 375 px. Text now breaks inside such a word only when it would not fit otherwise. */
+  overflow-wrap: anywhere;
 }
 
 /* Touch targets of at least 44px on every control (spec 05, ux-review T112). Utility classes
