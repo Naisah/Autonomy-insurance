@@ -380,4 +380,36 @@ void main() {
     await submit('elena.rostova@example.com', 'wrong');
     expect(find.text('For your security, sign-in is paused. Try again in 4 minutes.'), findsOneWidget);
   });
+
+  // Accessibility pass (docs/ux-review.md had not rechecked the Flutter screens): 48 dp tap
+  // targets, labelled tap targets and text contrast on sign-in, Home and Status, at normal and
+  // 130% system text.
+  for (final scale in [1.0, 1.3]) {
+    testWidgets('accessibility guidelines at ${(scale * 100).round()}% text', (tester) async {
+      tester.view.physicalSize = const Size(1080, 2400);
+      tester.view.devicePixelRatio = 2.625;
+      addTearDown(tester.view.reset);
+      final handle = tester.ensureSemantics();
+      final session = RewardsSessionController(_FakeAuthApi());
+      await tester.pumpWidget(MediaQuery(
+        data: MediaQueryData(size: const Size(411, 914), textScaler: TextScaler.linear(scale)),
+        child: AutonomyRewardsApp(session: session, api: _FakeRewardsApi()),
+      ));
+      await tester.pumpAndSettle();
+      Future<void> guidelines() async {
+        await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+        await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+        await expectLater(tester, meetsGuideline(textContrastGuideline));
+      }
+
+      await guidelines();
+      await session.completeSso(code: 'c1', codeVerifier: 'v' * 43);
+      await tester.pumpAndSettle();
+      await guidelines();
+      await tester.tap(find.text('Status'));
+      await tester.pumpAndSettle();
+      await guidelines();
+      handle.dispose();
+    });
+  }
 }
