@@ -28,14 +28,14 @@ export function pageTitle(path: string): string | null {
 // the link, so a screen reader announced nothing when the page changed. Each page now gets its
 // own title, and after a navigation focus moves to the page heading.
 function useRouteAnnounce(path: string) {
-  const first = useRef(true);
+  // The last path focus was handled for. A ref, not a "first run" flag: React's dev StrictMode
+  // runs effects twice on mount, which would otherwise move focus on the first load.
+  const handled = useRef(path);
   useEffect(() => {
     const name = pageTitle(path);
     document.title = name ? `${name} · ${APP}` : APP;
-    if (first.current) {
-      first.current = false;
-      return;
-    }
+    if (handled.current === path) return;
+    handled.current = path;
     let tries = 0;
     let frame = 0;
     const focusHeading = () => {
