@@ -27,6 +27,7 @@ The services only read `.env` through `--env-file=.env`. Step 4 and a manager's 
 4. **Rewards App (SSO & Extension)**:
    - Open **Autonomy Rewards**, sign in via SSO (or seeded client), record steps or tap **Generate sample steps (Demo)** on Home to reach Silver/Gold, then on **Status** tap **Close period now (Demo)** so the sync chip turns **Synced** at once. Without the button, results are sent when the level changes and when each day closes.
    - Return to the Client's **Policy** screen and show the extended effective due date (`"Based on your Rewards activity"`).
+     Each premium uses the level that applied on its due date. With the seed data, Elena's December premium shows +21 days (November closed at Platinum), and the level reached today shows on the January premium (Gold: Jan 1 becomes Jan 15). Point at January to show the new level.
 5. **Claims**:
    - Client files a claim on `/client/claims`: policy, details, an optional document (name and size only), **Save draft**, then **Review claim** and **Submit claim**. Pick the event date (not in the future) and an amount up to the coverage, with at most 2 decimals.
    - Agent reviews on `/agent/claims` (note: zero reward fields or payout date shown to the agent) and approves it.
