@@ -251,18 +251,6 @@ void main() {
     expect(find.text('Claim CLM-1002 submitted.'), findsOneWidget);
   });
 
-  // Guards a double tap on "File a claim": each tap loaded the policies and opened its own form, so
-  // a second form stayed open under the first and could file the same claim again.
-  testWidgets('file a claim: a double tap opens one form', (tester) async {
-    await tester.pumpWidget(MaterialApp(home: Scaffold(body: ClaimsScreen(api: _SlowPoliciesApi()))));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('file-claim-btn')));
-    await tester.pump(const Duration(milliseconds: 100));
-    await tester.tap(find.byKey(const Key('file-claim-btn')));
-    await tester.pumpAndSettle();
-    expect(find.byKey(const Key('claim-amount')), findsOneWidget);
-  });
-
   testWidgets('file a claim: no policy explains why, and a refusal shows the reason', (tester) async {
     await tester.pumpWidget(MaterialApp(home: Scaffold(body: ClaimsScreen(api: _FakeClaimsApi(owned: const [])))));
     await tester.pumpAndSettle();
@@ -389,5 +377,17 @@ void main() {
     expect(words('CriticalIllness'), 'Critical illness');
     expect(words('NeedsInfo'), 'Needs info');
     expect(words('Paid'), 'Paid');
+  });
+
+  // Guards a double tap on "File a claim": each tap loaded the policies and opened its own form, so
+  // a second form stayed open under the first and could file the same claim again.
+  testWidgets('file a claim: a double tap opens one form', (tester) async {
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: ClaimsScreen(api: _SlowPoliciesApi()))));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('file-claim-btn')));
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.tap(find.byKey(const Key('file-claim-btn')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('claim-amount')), findsOneWidget);
   });
 }
